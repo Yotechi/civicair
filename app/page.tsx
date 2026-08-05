@@ -31,14 +31,27 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       const latStep = 50 / 111320;
       const lngStep = 50 / (111320 * Math.cos(52.34 * Math.PI / 180));
       const gridOrigin: [number, number] = [52.3234, -0.0498];
-      for (let row = 0; row <= 92; row++) {
-        const lat = gridOrigin[0] + row * latStep;
-        L.polyline([[lat, gridOrigin[1]], [lat, gridOrigin[1] + 55 * lngStep]], { color: "#315c52", weight: .45, opacity: .24, interactive: false }).addTo(map!);
-      }
-      for (let col = 0; col <= 55; col++) {
-        const lng = gridOrigin[1] + col * lngStep;
-        L.polyline([[gridOrigin[0], lng], [gridOrigin[0] + 92 * latStep, lng]], { color: "#315c52", weight: .45, opacity: .24, interactive: false }).addTo(map!);
-      }
+      const gridLayer = L.layerGroup().addTo(map);
+      const drawVisibleGrid = () => {
+        gridLayer.clearLayers();
+        const bounds = map!.getBounds().pad(.08);
+        const southRow = Math.floor((bounds.getSouth() - gridOrigin[0]) / latStep);
+        const northRow = Math.ceil((bounds.getNorth() - gridOrigin[0]) / latStep);
+        const westCol = Math.floor((bounds.getWest() - gridOrigin[1]) / lngStep);
+        const eastCol = Math.ceil((bounds.getEast() - gridOrigin[1]) / lngStep);
+        const lineCount = (northRow - southRow) + (eastCol - westCol);
+        const interval = Math.max(1, Math.ceil(lineCount / 260));
+        for (let row = southRow; row <= northRow; row += interval) {
+          const lat = gridOrigin[0] + row * latStep;
+          L.polyline([[lat, bounds.getWest()], [lat, bounds.getEast()]], { color: "#315c52", weight: .45, opacity: .26, interactive: false }).addTo(gridLayer);
+        }
+        for (let col = westCol; col <= eastCol; col += interval) {
+          const lng = gridOrigin[1] + col * lngStep;
+          L.polyline([[bounds.getSouth(), lng], [bounds.getNorth(), lng]], { color: "#315c52", weight: .45, opacity: .26, interactive: false }).addTo(gridLayer);
+        }
+      };
+      drawVisibleGrid();
+      map.on("moveend zoomend resize", drawVisibleGrid);
 
       const baseCells = [
         [16, 18, 8], [16, 19, 11], [17, 18, 15], [17, 19, 9], [18, 18, 6], [18, 19, 4],
