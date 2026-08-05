@@ -15,6 +15,7 @@ function Mark() {
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [timeRange, setTimeRange] = useState("24 hours");
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,6 +28,7 @@ export default function Home() {
         <a className="brand" href="#top" aria-label="CivicAir home"><Mark /><span>CivicAir</span></a>
         <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Open navigation">{menuOpen ? "Close" : "Menu"}</button>
         <nav className={menuOpen ? "open" : ""} aria-label="Main navigation">
+          <a href="#map" onClick={() => setMenuOpen(false)}>Live map</a>
           <a href="#activity" onClick={() => setMenuOpen(false)}>Local activity</a>
           <a href="#about" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#privacy" onClick={() => setMenuOpen(false)}>Privacy</a>
@@ -45,12 +47,46 @@ export default function Home() {
           </div>
           <div className="trust-row"><span>✓ No exact addresses stored</span><span>✓ Free and open source</span><span>✓ Independent and neutral</span></div>
         </div>
-        <div className="air-visual" aria-label="Illustration of local community reports">
-          <div className="orb orb-one" /><div className="orb orb-two" />
+        <div className="air-visual" aria-label="Current local air report overview">
+          <div className="mini-map-grid" />
+          <div className="mini-place place-a">Holywell</div><div className="mini-place place-b">Needingworth</div>
+          <div className="mini-hotspot hot-a" /><div className="mini-hotspot hot-b" /><div className="mini-hotspot hot-c" />
           <div className="map-label label-one"><b>3 reports</b><span>this morning</span></div>
           <div className="map-label label-two"><b>12 reports</b><span>this week</span></div>
-          <div className="location-pin"><span>⌁</span></div>
-          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Your community, in focus</b><small>Approximate locations protect privacy</small></div></div>
+          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Live community map</b><small>Colours warm as report numbers increase</small></div></div>
+        </div>
+      </section>
+
+      <section className="map-section" id="map">
+        <div className="map-header">
+          <div><span className="kicker">Community report map</span><h2>What’s happening nearby</h2><p>Approximate areas only · individual addresses are never shown</p></div>
+          <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
+        </div>
+        <div className="map-layout">
+          <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
+            <div className="river"><span>River Great Ouse</span></div>
+            <div className="road road-one" /><div className="road road-two" /><div className="road road-three" />
+            <span className="area-name needingworth">Needingworth</span><span className="area-name holywell">Holywell</span><span className="area-name bluntington">Bluntisham</span><span className="area-name stives">St Ives</span>
+            <button className="heat heat-clean" aria-label="Holywell: no current issues"><span>0</span></button>
+            <button className="heat heat-low" aria-label="Bluntisham: two reports"><span>2</span></button>
+            <button className="heat heat-medium" aria-label="East Needingworth: five reports"><span>5</span></button>
+            <button className="heat heat-high" aria-label="Needingworth: twelve reports"><span>12</span></button>
+            <div className="map-key"><b>Reports</b><div className="key-gradient" /><div className="key-labels"><span>Clear</span><span>More reports</span></div></div>
+            <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
+          </div>
+          <aside className="weather-panel" aria-label="Current local weather">
+            <div className="weather-title"><div><span className="live-dot" /> Current conditions</div><small>Needingworth · 09:10</small></div>
+            <div className="temperature"><span>16°</span><div><b>Cloudy</b><small>Feels like 15°</small></div></div>
+            <div className="wind-card"><div className="compass"><span className="north">N</span><i>➤</i></div><div><small>Wind direction</small><strong>WSW</strong><span>11 mph · gusts 18 mph</span></div></div>
+            <div className="weather-grid">
+              <div><span className="weather-symbol">◒</span><small>Humidity</small><strong>78%</strong></div>
+              <div><span className="weather-symbol">◉</span><small>Air pressure</small><strong>1,014 hPa</strong></div>
+              <div><span className="weather-symbol">◌</span><small>Visibility</small><strong>10 km</strong></div>
+              <div><span className="weather-symbol">☂</span><small>Rain chance</small><strong>35%</strong></div>
+            </div>
+            <div className="weather-context"><b>Why weather matters</b><p>Wind can help show how reported odours move across the area. It does not prove where an issue came from.</p></div>
+            <small className="prototype-data">Weather shown is sample data for this prototype.</small>
+          </aside>
         </div>
       </section>
 
