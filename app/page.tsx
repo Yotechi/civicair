@@ -149,26 +149,6 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
       drawReportDetail();
       map.on("zoomend", drawReportDetail);
 
-      const knownReportedSites = [
-        { company: "Envar Composting Ltd", facility: "Envar Composting Facility", coords: [52.359501, -0.042339] as [number, number], nation: "England" },
-        { company: "Transwaste Recycling & Aggregates Ltd", facility: "Jameson Road Landfill", coords: [53.906722, -3.020081] as [number, number], nation: "England" },
-        { company: "SUEZ Recycling and Recovery UK", facility: "Whinney Hill Landfill", coords: [53.769082, -2.363712] as [number, number], nation: "England" },
-        { company: "Resources Management UK Ltd", facility: "Withyhedge Landfill", coords: [51.845689, -4.961986] as [number, number], nation: "Wales" },
-        { company: "Valencia Waste Management Ltd", facility: "Pilsworth South Landfill", coords: [53.579475, -2.265492] as [number, number], nation: "England" },
-        { company: "Biffa Waste Services Ltd", facility: "Roxby Landfill", coords: [53.639737, -0.616681] as [number, number], nation: "England" },
-        { company: "Acumen Waste Services Ltd", facility: "Escrick Waste Treatment Facility", coords: [53.854833, -1.051057] as [number, number], nation: "England" },
-        { company: "Dairy Crest Ltd", facility: "Davidstow Creamery", coords: [50.648612, -4.635385] as [number, number], nation: "England" },
-        { company: "Omega Proteins Ltd", facility: "Penrith Rendering Facility", coords: [54.659562, -2.77636] as [number, number], nation: "England" },
-        { company: "Walleys Quarry Ltd", facility: "Walleys Quarry Landfill", coords: [53.021416, -2.250797] as [number, number], nation: "England" },
-        { company: "Alpha Resource Management Ltd", facility: "Mullaghglass Landfill", coords: [54.510831, -6.133492] as [number, number], nation: "Northern Ireland" },
-        { company: "Tarbolton Landfill Ltd", facility: "Tarbolton Landfill", coords: [55.51292, -4.48648] as [number, number], nation: "Scotland" },
-      ];
-      knownReportedSites.forEach(site => {
-        L.circleMarker(site.coords, { radius: 6, color: "#fff", weight: 2, fillColor: "#111", fillOpacity: 1 })
-          .bindTooltip(site.company, { direction: "top", className: "company-tooltip" })
-          .bindPopup(`<strong>${site.company}</strong><br><span>${site.facility} · ${site.nation}</span><br><small>Named in public regulator or government material concerning odour reports. This marker does not establish current non-compliance.</small>`)
-          .addTo(map!);
-      });
     }
 
     startMap();
@@ -232,9 +212,12 @@ export default function Home() {
       const britishNationalGrid = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.1502,0.247,0.8421,-20.4894 +units=m +no_defs";
       const [gridEasting, gridNorthing] = proj4("EPSG:4326", britishNationalGrid, [coords.longitude, coords.latitude]);
       const response = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, gridEasting, gridNorthing, odourType: formData.get("odourType"), intensity: Number(formData.get("intensity")), noticedAt: formData.get("noticedAt") }) });
-      if (!response.ok) throw new Error("save failed");
-    } catch {
-      setSubmissionError("We could not save the report or its weather snapshot. Please try again.");
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "The report could not be saved.");
+      }
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "We could not save the report. Please try again.");
       return;
     }
     if (!TESTING_MODE) {
@@ -283,14 +266,13 @@ export default function Home() {
 
       <section className="map-section" id="map">
         <div className="map-header">
-          <div><span className="kicker">UK community odour map</span><h2>Known sites and reported patterns</h2><p>Black dots show verified known commercial sites named in public regulator material · this is not yet an exhaustive national register</p></div>
+          <div><span className="kicker">UK community odour map</span><h2>Live reported patterns</h2><p>The map is clear and ready for your test reports. A 50 m cell appears after three reports in the same area.</p></div>
           <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
             <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} />
             <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
-            <div className="facility-key"><i /> Known reported commercial site</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
             <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>

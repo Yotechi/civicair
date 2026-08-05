@@ -28,8 +28,13 @@ export async function POST(request: Request) {
       return Response.json({ error: "Missing or invalid report details." }, { status: 400 });
     }
 
-    const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${payload.latitude}&longitude=${payload.longitude}&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&timezone=UTC`);
-    const weather = weatherResponse.ok ? (await weatherResponse.json()).current : null;
+    let weather = null;
+    try {
+      const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${payload.latitude}&longitude=${payload.longitude}&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&timezone=UTC`);
+      weather = weatherResponse.ok ? (await weatherResponse.json()).current : null;
+    } catch {
+      // A temporary weather-provider problem must not prevent the report itself being recorded.
+    }
     const [report] = await getDb().insert(odourReports).values({
       latitude: payload.latitude!,
       longitude: payload.longitude!,
@@ -46,7 +51,10 @@ export async function POST(request: Request) {
       weatherObservedAt: weather?.time ?? new Date().toISOString(),
     }).returning();
     return Response.json({ report }, { status: 201 });
-  } catch {
-    return Response.json({ error: "The report could not be saved. Please try again." }, { status: 500 });
+  } catch (error) {
+    const message = error instanceof Error && error.message.includes("no such table")
+      ? "Report storage is still being prepared. Please refresh and try again in a moment."
+      : "The report could not be saved. Please try again.";
+    return Response.json({ error: message }, { status: 500 });
   }
 }
