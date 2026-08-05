@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const reports = [
   { time: "Today, 08:42", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Strong", tone: "amber" },
@@ -10,6 +10,47 @@ const reports = [
 
 function Mark() {
   return <span className="mark" aria-hidden="true"><i /><i /><i /></span>;
+}
+
+function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
+  const mapElement = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let map: import("leaflet").Map | undefined;
+    let cancelled = false;
+
+    async function startMap() {
+      const L = await import("leaflet");
+      if (!mapElement.current || cancelled) return;
+      map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: false }).setView([52.3306, -0.0315], 13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19,
+      }).addTo(map);
+
+      const multiplier = timeRange === "30 days" ? 1.3 : timeRange === "7 days" ? 1.15 : 1;
+      const areas = [
+        { coords: [52.3306, -0.0315] as [number, number], reports: 12, colour: "#cf392f", radius: 610 },
+        { coords: [52.3388, -0.013] as [number, number], reports: 5, colour: "#ec8836", radius: 430 },
+        { coords: [52.3547, -0.0085] as [number, number], reports: 2, colour: "#d1bf36", radius: 300 },
+        { coords: [52.322, -0.018] as [number, number], reports: 0, colour: "#459d68", radius: 220 },
+      ];
+
+      areas.forEach(area => {
+        L.circle(area.coords, { radius: area.radius * multiplier, color: area.colour, weight: 0, fillColor: area.colour, fillOpacity: .18 }).addTo(map!);
+        L.circle(area.coords, { radius: area.radius * multiplier * .58, color: area.colour, weight: 0, fillColor: area.colour, fillOpacity: .35 }).addTo(map!);
+        L.circleMarker(area.coords, { radius: area.reports ? 20 : 15, color: "#fff", weight: 2, fillColor: area.colour, fillOpacity: 1 })
+          .bindTooltip(`${area.reports} ${area.reports === 1 ? "report" : "reports"}`, { permanent: true, direction: "center", className: "report-count" })
+          .bindPopup(`<strong>${area.reports} community reports</strong><br><span>Approximate area · ${timeRange}</span>`)
+          .addTo(map!);
+      });
+    }
+
+    startMap();
+    return () => { cancelled = true; map?.remove(); };
+  }, [timeRange]);
+
+  return <div className="openstreet-map" ref={mapElement} aria-label={`Interactive OpenStreetMap showing reports from the last ${timeRange}`} />;
 }
 
 export default function Home() {
@@ -64,17 +105,10 @@ export default function Home() {
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
-            <iframe className="google-map" title="Google map of Needingworth and surrounding areas" src="https://www.google.com/maps?q=Needingworth%2C%20Cambridgeshire%2C%20UK&z=12&output=embed" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
-            <div className="river"><span>River Great Ouse</span></div>
-            <div className="road road-one" /><div className="road road-two" /><div className="road road-three" />
-            <span className="area-name needingworth">Needingworth</span><span className="area-name holywell">Holywell</span><span className="area-name bluntington">Bluntisham</span><span className="area-name stives">St Ives</span>
-            <button className="heat heat-clean" aria-label="Holywell: no current issues"><span>0</span></button>
-            <button className="heat heat-low" aria-label="Bluntisham: two reports"><span>2</span></button>
-            <button className="heat heat-medium" aria-label="East Needingworth: five reports"><span>5</span></button>
-            <button className="heat heat-high" aria-label="Needingworth: twelve reports"><span>12</span></button>
+            <OpenStreetReportMap timeRange={timeRange} />
             <div className="map-key"><b>Reports</b><div className="key-gradient" /><div className="key-labels"><span>Clear</span><span>More reports</span></div></div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
-            <a className="google-link" href="https://www.google.com/maps/search/?api=1&query=Needingworth%2C%20Cambridgeshire%2C%20UK" target="_blank" rel="noreferrer">View larger Google map ↗</a>
+            <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>
           <aside className="weather-panel" aria-label="Current local weather">
             <div className="weather-title"><div><span className="live-dot" /> Current conditions</div><small>Needingworth · 09:10</small></div>
