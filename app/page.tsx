@@ -64,6 +64,7 @@ export default function Home() {
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
+            <iframe className="google-map" title="Google map of Needingworth and surrounding areas" src="https://www.google.com/maps?q=Needingworth%2C%20Cambridgeshire%2C%20UK&z=12&output=embed" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
             <div className="river"><span>River Great Ouse</span></div>
             <div className="road road-one" /><div className="road road-two" /><div className="road road-three" />
             <span className="area-name needingworth">Needingworth</span><span className="area-name holywell">Holywell</span><span className="area-name bluntington">Bluntisham</span><span className="area-name stives">St Ives</span>
@@ -73,6 +74,7 @@ export default function Home() {
             <button className="heat heat-high" aria-label="Needingworth: twelve reports"><span>12</span></button>
             <div className="map-key"><b>Reports</b><div className="key-gradient" /><div className="key-labels"><span>Clear</span><span>More reports</span></div></div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
+            <a className="google-link" href="https://www.google.com/maps/search/?api=1&query=Needingworth%2C%20Cambridgeshire%2C%20UK" target="_blank" rel="noreferrer">View larger Google map ↗</a>
           </div>
           <aside className="weather-panel" aria-label="Current local weather">
             <div className="weather-title"><div><span className="live-dot" /> Current conditions</div><small>Needingworth · 09:10</small></div>
