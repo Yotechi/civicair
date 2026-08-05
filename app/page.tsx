@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const reports = [
-  { time: "Today, 08:42", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Strong", tone: "amber" },
-  { time: "Yesterday, 19:15", area: "Holywell · PE27 4", type: "Earthy odour", level: "Moderate", tone: "blue" },
-  { time: "Mon, 16:30", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Faint", tone: "green" },
-];
+const TESTING_MODE = true;
 
 type WeatherSnapshot = { temperatureC: number; humidityPercent: number; pressureHpa: number; windSpeedMph: number; windDirectionDegrees: number; observedAt: string };
 type MapCell = { lat: number; lng: number; count: number; latestReport: string; weather: WeatherSnapshot };
@@ -18,7 +14,7 @@ function Mark() {
   return <span className="mark" aria-hidden="true"><i /><i /><i /></span>;
 }
 
-function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
+function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; reportVersion: number }) {
   const mapElement = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,21 +77,7 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       };
       accuracyNotice.addTo(map);
 
-      const sampleWeather = (temperatureC: number, humidityPercent: number, pressureHpa: number, windSpeedMph: number, windDirectionDegrees: number, observedAt: string): WeatherSnapshot => ({ temperatureC, humidityPercent, pressureHpa, windSpeedMph, windDirectionDegrees, observedAt });
-      const baseCells: MapCell[] = [
-        { lat: 52.3302, lng: -0.0318, count: 8, latestReport: "Today, 08:42", weather: sampleWeather(16.1, 78, 1014, 11, 248, "Today, 08:42") },
-        { lat: 52.3306, lng: -0.0311, count: 11, latestReport: "Today, 09:06", weather: sampleWeather(16.3, 77, 1014, 12, 251, "Today, 09:06") },
-        { lat: 52.3310, lng: -0.0320, count: 15, latestReport: "Today, 09:18", weather: sampleWeather(16.4, 76, 1013, 12, 253, "Today, 09:18") },
-        { lat: 52.3311, lng: -0.0312, count: 9, latestReport: "Today, 08:57", weather: sampleWeather(16.2, 78, 1014, 11, 249, "Today, 08:57") },
-        { lat: 52.3315, lng: -0.0320, count: 6, latestReport: "Today, 08:31", weather: sampleWeather(15.9, 80, 1014, 10, 246, "Today, 08:31") },
-        { lat: 52.3315, lng: -0.0312, count: 4, latestReport: "Yesterday, 21:14", weather: sampleWeather(13.8, 86, 1016, 7, 238, "Yesterday, 21:14") },
-        { lat: 52.3324, lng: -0.0297, count: 5, latestReport: "Today, 07:55", weather: sampleWeather(15.4, 82, 1015, 9, 244, "Today, 07:55") },
-        { lat: 52.3324, lng: -0.0290, count: 3, latestReport: "Yesterday, 19:42", weather: sampleWeather(14.5, 84, 1016, 8, 236, "Yesterday, 19:42") },
-        { lat: 52.3328, lng: -0.0297, count: 7, latestReport: "Today, 08:12", weather: sampleWeather(15.7, 81, 1015, 10, 245, "Today, 08:12") },
-        { lat: 52.3328, lng: -0.0290, count: 4, latestReport: "Yesterday, 22:03", weather: sampleWeather(13.2, 88, 1016, 6, 232, "Yesterday, 22:03") },
-        { lat: 52.3341, lng: -0.0270, count: 3, latestReport: "Yesterday, 18:36", weather: sampleWeather(15.1, 82, 1015, 9, 240, "Yesterday, 18:36") },
-        { lat: 52.3363, lng: -0.0248, count: 2, latestReport: "Monday, 16:30", weather: sampleWeather(17.0, 70, 1012, 14, 255, "Monday, 16:30") },
-      ];
+      const baseCells: MapCell[] = [];
       try {
         const liveResponse = await fetch("/api/reports");
         const liveData = liveResponse.ok ? await liveResponse.json() : { reports: [] };
@@ -135,6 +117,7 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
           return;
         }
         if (map!.hasLayer(reportCellLayer)) map!.removeLayer(reportCellLayer);
+        if (!baseCells.length) return;
 
         if (zoom < 9) {
           const visible = baseCells.filter(cell => Math.round(cell.count * factor) >= 3);
@@ -190,7 +173,7 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
 
     startMap();
     return () => { cancelled = true; map?.remove(); };
-  }, [timeRange]);
+  }, [timeRange, reportVersion]);
 
   return <div className="openstreet-map" ref={mapElement} aria-label={`Interactive OpenStreetMap showing reports from the last ${timeRange}`} />;
 }
@@ -199,6 +182,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [timeRange, setTimeRange] = useState("24 hours");
+  const [reportVersion, setReportVersion] = useState(0);
   const [rateLimited, setRateLimited] = useState(false);
   const [postcode, setPostcode] = useState("");
   const [postcodeCoords, setPostcodeCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -206,7 +190,7 @@ export default function Home() {
   const [postcodeStatus, setPostcodeStatus] = useState<{ type: "idle" | "checking" | "valid" | "invalid"; message: string }>({ type: "idle", message: "" });
 
   useEffect(() => {
-    setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
+    if (!TESTING_MODE) setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
   }, []);
 
   async function validatePostcode() {
@@ -234,7 +218,7 @@ export default function Home() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (rateLimited) return;
+    if (!TESTING_MODE && rateLimited) return;
     let coords = postcodeCoords;
     if (postcodeStatus.type !== "valid" || !coords) {
       const validated = await validatePostcode();
@@ -253,13 +237,16 @@ export default function Home() {
       setSubmissionError("We could not save the report or its weather snapshot. Please try again.");
       return;
     }
-    const now = new Date();
-    const midnight = new Date(now);
-    midnight.setHours(24, 0, 0, 0);
-    const maxAge = Math.max(60, Math.floor((midnight.getTime() - now.getTime()) / 1000));
-    document.cookie = `civicair_report_day=${now.toISOString().slice(0, 10)}; Max-Age=${maxAge}; Path=/; SameSite=Lax; Secure`;
-    setRateLimited(true);
+    if (!TESTING_MODE) {
+      const now = new Date();
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      const maxAge = Math.max(60, Math.floor((midnight.getTime() - now.getTime()) / 1000));
+      document.cookie = `civicair_report_day=${now.toISOString().slice(0, 10)}; Max-Age=${maxAge}; Path=/; SameSite=Lax; Secure`;
+      setRateLimited(true);
+    }
     setSubmitted(true);
+    setReportVersion(version => version + 1);
   }
 
   return (
@@ -285,15 +272,12 @@ export default function Home() {
             <a className="primary-button" href="#report">Report an issue <span>→</span></a>
             <a className="text-link" href="#activity">See local activity <span>↓</span></a>
           </div>
-          <div className="trust-row"><span>✓ Full postcode converted, not retained</span><span>✓ 50 m privacy grid</span><span>✓ One report per device each day</span></div>
+          <div className="trust-row"><span>✓ Full postcode converted, not retained</span><span>✓ 50 m privacy grid</span><span>⚙ Testing mode: repeat reports enabled</span></div>
         </div>
         <div className="air-visual" aria-label="Current local air report overview">
           <div className="mini-map-grid" />
           <div className="mini-place place-a">Holywell</div><div className="mini-place place-b">Needingworth</div>
-          <div className="mini-hotspot hot-a" /><div className="mini-hotspot hot-b" /><div className="mini-hotspot hot-c" />
-          <div className="map-label label-one"><b>3 reports</b><span>this morning</span></div>
-          <div className="map-label label-two"><b>12 reports</b><span>this week</span></div>
-          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Live community map</b><small>Colours warm as report numbers increase</small></div></div>
+          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Clean testing map</b><small>Report cells will appear after three submissions in the same area</small></div></div>
         </div>
       </section>
 
@@ -304,43 +288,26 @@ export default function Home() {
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
-            <OpenStreetReportMap timeRange={timeRange} />
+            <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} />
             <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
             <div className="facility-key"><i /> Known reported commercial site</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
             <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>
-          <aside className="weather-panel" aria-label="Current local weather">
-            <div className="weather-title"><div><span className="live-dot" /> Current conditions</div><small>Needingworth · 09:10</small></div>
-            <div className="temperature"><span>16°</span><div><b>Cloudy</b><small>Feels like 15°</small></div></div>
-            <div className="wind-card"><div className="compass"><span className="north">N</span><i>➤</i></div><div><small>Wind direction</small><strong>WSW</strong><span>11 mph · gusts 18 mph</span></div></div>
-            <div className="weather-grid">
-              <div><span className="weather-symbol">◒</span><small>Humidity</small><strong>78%</strong></div>
-              <div><span className="weather-symbol">◉</span><small>Air pressure</small><strong>1,014 hPa</strong></div>
-              <div><span className="weather-symbol">◌</span><small>Visibility</small><strong>10 km</strong></div>
-              <div><span className="weather-symbol">☂</span><small>Rain chance</small><strong>35%</strong></div>
-            </div>
-            <div className="weather-context"><b>Why weather matters</b><p>Wind can help show how reported odours move across the area. It does not prove where an issue came from.</p></div>
-            <small className="prototype-data">Weather shown is sample data for this prototype.</small>
-          </aside>
+          <aside className="weather-panel weather-empty" aria-label="Report weather snapshots"><span className="weather-empty-icon">◌</span><span className="kicker">Weather snapshots</span><h3>Waiting for reports</h3><p>Each submitted report automatically records temperature, humidity, pressure, wind speed and wind direction. Hover over a populated map cell to see the weather at the time of its latest report.</p><small>No sample weather is being shown.</small></aside>
         </div>
       </section>
 
       <section className="stats" aria-label="Community statistics">
-        <div><strong>47</strong><span>reports this month</span></div>
-        <div><strong>26</strong><span>verified contributors</span></div>
-        <div><strong>4</strong><span>local areas covered</span></div>
-        <p>Community-reported observations<br />Last updated today at 09:10</p>
+        <div><strong>0</strong><span>sample reports</span></div>
+        <div><strong>0</strong><span>sample contributors</span></div>
+        <div><strong>0</strong><span>sample areas</span></div>
+        <p>Live test reports will replace these totals<br />No demonstration data shown</p>
       </section>
 
       <section className="activity section" id="activity">
         <div className="section-heading"><div><span className="kicker">What people are noticing</span><h2>Recent local activity</h2></div><a href="#report">Add your observation →</a></div>
-        <div className="report-grid">
-          {reports.map((report) => <article className="report-card" key={report.time}>
-            <div className="card-top"><span className={`severity ${report.tone}`} /> <span>{report.time}</span><b>{report.level}</b></div>
-            <h3>{report.type}</h3><p><span className="pin-dot">●</span> {report.area}</p>
-          </article>)}
-        </div>
+        <div className="activity-empty"><span>◌</span><h3>No demonstration reports</h3><p>New test reports will be stored with their weather snapshot. Map cells become public after three reports in the same 50 m area.</p><a href="#report">Submit a test report →</a></div>
         <p className="disclaimer">These are community observations, not verified measurements or evidence of a specific source.</p>
       </section>
 
@@ -356,7 +323,7 @@ export default function Home() {
       <section className="report-section section" id="report">
         <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Public cells only appear after 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
         <form className="report-form" onSubmit={handleSubmit}>
-          {submitted ? <div className="success"><span>✓</span><h3>Your report has been recorded</h3><p>Thank you. Reports help show the nature and scale of potential odour pollution. This device can submit another report after midnight.</p></div> : rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
+          {submitted ? <div className="success"><span>✓</span><h3>Your test report has been recorded</h3><p>Its weather snapshot was stored with it. Testing mode currently allows repeat reports from this device.</p><button type="button" onClick={() => setSubmitted(false)}>Submit another test report →</button></div> : !TESTING_MODE && rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
             <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
             <div className="form-row"><label>Odour intensity<select required name="intensity" defaultValue=""><option value="" disabled>Choose intensity</option><option value="0">0 — No odour</option><option value="1">1 — Very faint</option><option value="2">2 — Faint</option><option value="3">3 — Distinct</option><option value="4">4 — Strong</option><option value="5">5 — Very strong</option><option value="6">6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeCoords(null); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
             <div className="form-row"><label>When did you first notice it?<input required name="noticedAt" type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
@@ -364,7 +331,7 @@ export default function Home() {
             <label>How did it affect you? <span className="optional">Optional</span><textarea rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
             {submissionError && <span className="submission-error" role="alert">{submissionError}</span>}
-            <small>A strictly necessary cookie records that this device has reported today. Postcodes.io validates the postcode; CivicAir converts it to a 50 m grid cell and does not retain the postcode in this prototype. Clearing cookies can bypass this limit, so launch protection will also require secure server-side controls.</small>
+            <small>Testing mode is active, so repeat reports are temporarily allowed. Postcodes.io validates the postcode; CivicAir converts it to a 50 m grid cell and does not retain the postcode.</small>
           </>}
         </form>
       </section>
