@@ -23,7 +23,7 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       const L = await import("leaflet");
       const proj4 = (await import("proj4")).default;
       if (!mapElement.current || cancelled) return;
-      map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: false }).setView([54.45, -3.15], 6);
+      map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: true }).setView([54.45, -3.15], 6);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
