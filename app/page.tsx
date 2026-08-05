@@ -1,0 +1,100 @@
+"use client";
+
+import { useState } from "react";
+
+const reports = [
+  { time: "Today, 08:42", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Strong", tone: "amber" },
+  { time: "Yesterday, 19:15", area: "Holywell · PE27 4", type: "Earthy odour", level: "Moderate", tone: "blue" },
+  { time: "Mon, 16:30", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Faint", tone: "green" },
+];
+
+function Mark() {
+  return <span className="mark" aria-hidden="true"><i /><i /><i /></span>;
+}
+
+export default function Home() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+  }
+
+  return (
+    <main>
+      <header className="site-header">
+        <a className="brand" href="#top" aria-label="CivicAir home"><Mark /><span>CivicAir</span></a>
+        <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Open navigation">{menuOpen ? "Close" : "Menu"}</button>
+        <nav className={menuOpen ? "open" : ""} aria-label="Main navigation">
+          <a href="#activity" onClick={() => setMenuOpen(false)}>Local activity</a>
+          <a href="#about" onClick={() => setMenuOpen(false)}>How it works</a>
+          <a href="#privacy" onClick={() => setMenuOpen(false)}>Privacy</a>
+          <a className="nav-report" href="#report" onClick={() => setMenuOpen(false)}>Report an issue</a>
+        </nav>
+      </header>
+
+      <section className="hero" id="top">
+        <div className="hero-copy">
+          <span className="eyebrow"><span className="pulse" /> Live in Needingworth</span>
+          <h1>A clearer picture of our <em>local air.</em></h1>
+          <p>Share what you notice. CivicAir brings community observations together to reveal patterns and support constructive local action.</p>
+          <div className="hero-actions">
+            <a className="primary-button" href="#report">Report an issue <span>→</span></a>
+            <a className="text-link" href="#activity">See local activity <span>↓</span></a>
+          </div>
+          <div className="trust-row"><span>✓ No exact addresses stored</span><span>✓ Free and open source</span><span>✓ Independent and neutral</span></div>
+        </div>
+        <div className="air-visual" aria-label="Illustration of local community reports">
+          <div className="orb orb-one" /><div className="orb orb-two" />
+          <div className="map-label label-one"><b>3 reports</b><span>this morning</span></div>
+          <div className="map-label label-two"><b>12 reports</b><span>this week</span></div>
+          <div className="location-pin"><span>⌁</span></div>
+          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Your community, in focus</b><small>Approximate locations protect privacy</small></div></div>
+        </div>
+      </section>
+
+      <section className="stats" aria-label="Community statistics">
+        <div><strong>47</strong><span>reports this month</span></div>
+        <div><strong>26</strong><span>verified contributors</span></div>
+        <div><strong>4</strong><span>local areas covered</span></div>
+        <p>Community-reported observations<br />Last updated today at 09:10</p>
+      </section>
+
+      <section className="activity section" id="activity">
+        <div className="section-heading"><div><span className="kicker">What people are noticing</span><h2>Recent local activity</h2></div><a href="#report">Add your observation →</a></div>
+        <div className="report-grid">
+          {reports.map((report) => <article className="report-card" key={report.time}>
+            <div className="card-top"><span className={`severity ${report.tone}`} /> <span>{report.time}</span><b>{report.level}</b></div>
+            <h3>{report.type}</h3><p><span className="pin-dot">●</span> {report.area}</p>
+          </article>)}
+        </div>
+        <p className="disclaimer">These are community observations, not verified measurements or evidence of a specific source.</p>
+      </section>
+
+      <section className="how section" id="about">
+        <div className="section-heading centered"><div><span className="kicker">Simple by design</span><h2>Notice it. Report it. Understand it.</h2></div></div>
+        <div className="steps">
+          <article><span className="step-no">01</span><div className="step-icon">◌</div><h3>Notice something</h3><p>An unusual odour, smoke, dust or other local air issue.</p></article>
+          <article><span className="step-no">02</span><div className="step-icon">✎</div><h3>Share a quick report</h3><p>Tell us roughly where, when, and what you experienced.</p></article>
+          <article><span className="step-no">03</span><div className="step-icon">⌁</div><h3>See the bigger picture</h3><p>Combined reports reveal patterns without exposing individuals.</p></article>
+        </div>
+      </section>
+
+      <section className="report-section section" id="report">
+        <div className="report-intro"><span className="kicker">Takes about one minute</span><h2>What did you notice?</h2><p>Your report helps build a clearer picture. We only show an approximate area publicly and never ask for your street address.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Privacy by design</b><p>Locations are reduced to a broad grid area before storage. Your contact details are never public.</p></div></div></div>
+        <form className="report-form" onSubmit={handleSubmit}>
+          {submitted ? <div className="success"><span>✓</span><h3>Thank you for reporting</h3><p>Your observation has been added to this prototype. In the live service, we’ll email you a private verification link.</p><button type="button" onClick={() => setSubmitted(false)}>Add another report</button></div> : <>
+            <label>What best describes it?<select required defaultValue=""><option value="" disabled>Choose an issue</option><option>Compost-like odour</option><option>Sewage-like odour</option><option>Smoke or burning</option><option>Dust or particles</option><option>Other</option></select></label>
+            <div className="form-row"><label>How strong was it?<select required defaultValue=""><option value="" disabled>Choose strength</option><option>Faint</option><option>Moderate</option><option>Strong</option><option>Overpowering</option></select></label><label>Approximate area<input required placeholder="e.g. PE27 4" /></label></div>
+            <label>Anything else? <span className="optional">Optional</span><textarea rows={3} placeholder="Describe what you noticed, or how long it lasted…" /></label>
+            <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
+            <small>By continuing, you agree that this observation may be shown anonymously in aggregated community data.</small>
+          </>}
+        </form>
+      </section>
+
+      <footer><a className="brand footer-brand" href="#top"><Mark /><span>CivicAir</span></a><p>Open-source community environmental reporting.</p><div><a href="#privacy">Privacy</a><a href="#about">About</a><a href="https://github.com" target="_blank" rel="noreferrer">GitHub</a><a href="#top">Back to top ↑</a></div></footer>
+    </main>
+  );
+}
