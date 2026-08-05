@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CivicAir — Community environmental reporting",
-  description: "Report local odour and air issues, explore community observations, and help build a clearer local picture.",
+  title: "CivicAir UK — Community odour reporting",
+  description: "Report unpleasant smells across the UK and explore privacy-safe community odour patterns.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

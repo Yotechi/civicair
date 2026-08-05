@@ -89,9 +89,21 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [timeRange, setTimeRange] = useState("24 hours");
+  const [rateLimited, setRateLimited] = useState(false);
+
+  useEffect(() => {
+    setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
+  }, []);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (rateLimited) return;
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const maxAge = Math.max(60, Math.floor((midnight.getTime() - now.getTime()) / 1000));
+    document.cookie = `civicair_report_day=${now.toISOString().slice(0, 10)}; Max-Age=${maxAge}; Path=/; SameSite=Lax; Secure`;
+    setRateLimited(true);
     setSubmitted(true);
   }
 
@@ -111,14 +123,14 @@ export default function Home() {
 
       <section className="hero" id="top">
         <div className="hero-copy">
-          <span className="eyebrow"><span className="pulse" /> Live in Needingworth</span>
-          <h1>Track odour across our <em>local area.</em></h1>
-          <p>Share when and where you notice compost-like odour. CivicAir brings community reports together around Needingworth and the Envar facility area to reveal patterns and support constructive action.</p>
+          <span className="eyebrow"><span className="pulse" /> Community reporting across the UK</span>
+          <h1>Help map odour across the <em>United Kingdom.</em></h1>
+          <p>Report an unpleasant smell from a waste facility, industrial site or farm. CivicAir records, collates and analyses community reports to help show the nature, scale and pattern of potential odour pollution.</p>
           <div className="hero-actions">
             <a className="primary-button" href="#report">Report an issue <span>→</span></a>
             <a className="text-link" href="#activity">See local activity <span>↓</span></a>
           </div>
-          <div className="trust-row"><span>✓ No exact addresses published</span><span>✓ 50 m privacy grid</span><span>✓ Independent and neutral</span></div>
+          <div className="trust-row"><span>✓ Full postcode converted, not retained</span><span>✓ 50 m privacy grid</span><span>✓ One report per device each day</span></div>
         </div>
         <div className="air-visual" aria-label="Current local air report overview">
           <div className="mini-map-grid" />
@@ -132,7 +144,7 @@ export default function Home() {
 
       <section className="map-section" id="map">
         <div className="map-header">
-          <div><span className="kicker">Community odour map</span><h2>Reports around the Envar area</h2><p>50 m grid cells · cells appear publicly after 3 independent reports · individual locations are never shown</p></div>
+          <div><span className="kicker">UK community odour map</span><h2>Explore reported odour patterns</h2><p>First active area: Needingworth and Envar · 50 m cells appear after 3 independent reports · individual locations are never shown</p></div>
           <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
         </div>
         <div className="map-layout">
@@ -186,14 +198,16 @@ export default function Home() {
       </section>
 
       <section className="report-section section" id="report">
-        <div className="report-intro"><span className="kicker">Takes about one minute</span><h2>What did you notice?</h2><p>Your report helps build a clearer picture. We only show an approximate area publicly and never ask for your street address.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Privacy by design</b><p>Locations are reduced to a broad grid area before storage. Your contact details are never public.</p></div></div></div>
+        <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Public cells only appear after 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
         <form className="report-form" onSubmit={handleSubmit}>
-          {submitted ? <div className="success"><span>✓</span><h3>Thank you for reporting</h3><p>Your observation has been added to this prototype. In the live service, we’ll email you a private verification link.</p><button type="button" onClick={() => setSubmitted(false)}>Add another report</button></div> : <>
-            <label>What best describes it?<select required defaultValue=""><option value="" disabled>Choose an issue</option><option>Compost-like odour</option><option>Sewage-like odour</option><option>Smoke or burning</option><option>Dust or particles</option><option>Other</option></select></label>
-            <div className="form-row"><label>How strong was it?<select required defaultValue=""><option value="" disabled>Choose strength</option><option>Faint</option><option>Moderate</option><option>Strong</option><option>Overpowering</option></select></label><label>Approximate area<input required placeholder="e.g. PE27 4" /></label></div>
-            <label>Anything else? <span className="optional">Optional</span><textarea rows={3} placeholder="Describe what you noticed, or how long it lasted…" /></label>
+          {submitted ? <div className="success"><span>✓</span><h3>Your report has been recorded</h3><p>Thank you. Reports help show the nature and scale of potential odour pollution. This device can submit another report after midnight.</p></div> : rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
+            <label>What did the odour smell like?<select required defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
+            <div className="form-row"><label>Odour intensity<select required defaultValue=""><option value="" disabled>Choose intensity</option><option>0 — No odour</option><option>1 — Very faint</option><option>2 — Faint</option><option>3 — Distinct</option><option>4 — Strong</option><option>5 — Very strong</option><option>6 — Extremely strong</option></select></label><label>Full UK postcode<input required name="postcode" autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /></label></div>
+            <div className="form-row"><label>When did you first notice it?<input required type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
+            <div className="form-row"><label>How long did it last?<select required defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><label>Weather conditions <span className="optional">Optional</span><input placeholder="e.g. dry, light wind" /></label></div>
+            <label>How did it affect you? <span className="optional">Optional</span><textarea rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
-            <small>By continuing, you agree that this observation may be shown anonymously in aggregated community data.</small>
+            <small>A strictly necessary cookie records that this device has reported today. The full postcode is converted to a 50 m grid cell and discarded. Clearing cookies can bypass this prototype limit; launch protection will also require secure server-side controls.</small>
           </>}
         </form>
       </section>
