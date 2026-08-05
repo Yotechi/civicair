@@ -1,0 +1,1 @@
+CREATE INDEX `idx_odour_reports_created_at` ON `odour_reports` (`created_at`);

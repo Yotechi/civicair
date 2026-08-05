@@ -8,6 +8,12 @@ const reports = [
   { time: "Mon, 16:30", area: "Needingworth · PE27 4", type: "Compost-like odour", level: "Faint", tone: "green" },
 ];
 
+type WeatherSnapshot = { temperatureC: number; humidityPercent: number; pressureHpa: number; windSpeedMph: number; windDirectionDegrees: number; observedAt: string };
+type MapCell = { lat: number; lng: number; count: number; latestReport: string; weather: WeatherSnapshot };
+
+const compassDirection = (degrees: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(degrees / 22.5) % 16];
+const weatherMarkup = (weather: WeatherSnapshot) => `<div class="snapshot-weather"><b>Weather when reported</b><span>${weather.temperatureC}°C · ${weather.humidityPercent}% humidity</span><span>${Math.round(weather.pressureHpa).toLocaleString()} hPa · wind ${compassDirection(weather.windDirectionDegrees)} ${Math.round(weather.windSpeedMph)} mph</span><small>Snapshot: ${weather.observedAt}</small></div>`;
+
 function Mark() {
   return <span className="mark" aria-hidden="true"><i /><i /><i /></span>;
 }
@@ -75,15 +81,40 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       };
       accuracyNotice.addTo(map);
 
-      const baseCells: Array<[number, number, number, string]> = [
-        [52.3302, -0.0318, 8, "Today, 08:42"], [52.3306, -0.0311, 11, "Today, 09:06"], [52.3310, -0.0320, 15, "Today, 09:18"], [52.3311, -0.0312, 9, "Today, 08:57"], [52.3315, -0.0320, 6, "Today, 08:31"], [52.3315, -0.0312, 4, "Yesterday, 21:14"],
-        [52.3324, -0.0297, 5, "Today, 07:55"], [52.3324, -0.0290, 3, "Yesterday, 19:42"], [52.3328, -0.0297, 7, "Today, 08:12"], [52.3328, -0.0290, 4, "Yesterday, 22:03"], [52.3341, -0.0270, 3, "Yesterday, 18:36"], [52.3363, -0.0248, 2, "Monday, 16:30"],
+      const sampleWeather = (temperatureC: number, humidityPercent: number, pressureHpa: number, windSpeedMph: number, windDirectionDegrees: number, observedAt: string): WeatherSnapshot => ({ temperatureC, humidityPercent, pressureHpa, windSpeedMph, windDirectionDegrees, observedAt });
+      const baseCells: MapCell[] = [
+        { lat: 52.3302, lng: -0.0318, count: 8, latestReport: "Today, 08:42", weather: sampleWeather(16.1, 78, 1014, 11, 248, "Today, 08:42") },
+        { lat: 52.3306, lng: -0.0311, count: 11, latestReport: "Today, 09:06", weather: sampleWeather(16.3, 77, 1014, 12, 251, "Today, 09:06") },
+        { lat: 52.3310, lng: -0.0320, count: 15, latestReport: "Today, 09:18", weather: sampleWeather(16.4, 76, 1013, 12, 253, "Today, 09:18") },
+        { lat: 52.3311, lng: -0.0312, count: 9, latestReport: "Today, 08:57", weather: sampleWeather(16.2, 78, 1014, 11, 249, "Today, 08:57") },
+        { lat: 52.3315, lng: -0.0320, count: 6, latestReport: "Today, 08:31", weather: sampleWeather(15.9, 80, 1014, 10, 246, "Today, 08:31") },
+        { lat: 52.3315, lng: -0.0312, count: 4, latestReport: "Yesterday, 21:14", weather: sampleWeather(13.8, 86, 1016, 7, 238, "Yesterday, 21:14") },
+        { lat: 52.3324, lng: -0.0297, count: 5, latestReport: "Today, 07:55", weather: sampleWeather(15.4, 82, 1015, 9, 244, "Today, 07:55") },
+        { lat: 52.3324, lng: -0.0290, count: 3, latestReport: "Yesterday, 19:42", weather: sampleWeather(14.5, 84, 1016, 8, 236, "Yesterday, 19:42") },
+        { lat: 52.3328, lng: -0.0297, count: 7, latestReport: "Today, 08:12", weather: sampleWeather(15.7, 81, 1015, 10, 245, "Today, 08:12") },
+        { lat: 52.3328, lng: -0.0290, count: 4, latestReport: "Yesterday, 22:03", weather: sampleWeather(13.2, 88, 1016, 6, 232, "Yesterday, 22:03") },
+        { lat: 52.3341, lng: -0.0270, count: 3, latestReport: "Yesterday, 18:36", weather: sampleWeather(15.1, 82, 1015, 9, 240, "Yesterday, 18:36") },
+        { lat: 52.3363, lng: -0.0248, count: 2, latestReport: "Monday, 16:30", weather: sampleWeather(17.0, 70, 1012, 14, 255, "Monday, 16:30") },
       ];
+      try {
+        const liveResponse = await fetch("/api/reports");
+        const liveData = liveResponse.ok ? await liveResponse.json() : { reports: [] };
+        const grouped = new Map<string, any[]>();
+        for (const report of liveData.reports ?? []) {
+          const key = `${report.gridEasting}:${report.gridNorthing}`;
+          grouped.set(key, [...(grouped.get(key) ?? []), report]);
+        }
+        for (const group of grouped.values()) {
+          if (group.length < 3) continue;
+          const latest = group[0];
+          baseCells.push({ lat: latest.latitude, lng: latest.longitude, count: group.length, latestReport: new Date(latest.createdAt).toLocaleString("en-GB"), weather: { temperatureC: latest.temperatureC, humidityPercent: latest.humidityPercent, pressureHpa: latest.pressureHpa, windSpeedMph: latest.windSpeedMph, windDirectionDegrees: latest.windDirectionDegrees, observedAt: new Date(latest.weatherObservedAt).toLocaleString("en-GB") } });
+        }
+      } catch { /* Sample data remains available if live reports cannot be loaded. */ }
       const factor = timeRange === "30 days" ? 2.1 : timeRange === "7 days" ? 1.45 : 1;
       const colourFor = (count: number) => count >= 12 ? "#c9362f" : count >= 8 ? "#e56f32" : count >= 5 ? "#ed9b37" : "#d2bf3b";
       const reportCellLayer = L.layerGroup();
       const heatLayer = L.layerGroup().addTo(map);
-      baseCells.forEach(([lat, lng, rawCount, latestReport]) => {
+      baseCells.forEach(({ lat, lng, count: rawCount, latestReport, weather }) => {
         const count = Math.round(rawCount * factor);
         if (count < 3) return;
         const [rawEasting, rawNorthing] = toGrid(lat, lng);
@@ -91,8 +122,8 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
         const northing = Math.floor(rawNorthing / 50) * 50;
         const colour = colourFor(count);
         L.polygon([toLatLng(easting, northing), toLatLng(easting + 50, northing), toLatLng(easting + 50, northing + 50), toLatLng(easting, northing + 50)], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
-          .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>`, { sticky: true, className: "grid-tooltip" })
-          .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
+          .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
+          .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span>${weatherMarkup(weather)}<br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
           .addTo(reportCellLayer);
       });
 
@@ -106,10 +137,10 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
         if (map!.hasLayer(reportCellLayer)) map!.removeLayer(reportCellLayer);
 
         if (zoom < 9) {
-          const visible = baseCells.filter(([, , rawCount]) => Math.round(rawCount * factor) >= 3);
-          const total = visible.reduce((sum, [, , rawCount]) => sum + Math.round(rawCount * factor), 0);
-          const centreLat = visible.reduce((sum, [lat, , rawCount]) => sum + lat * Math.round(rawCount * factor), 0) / total;
-          const centreLng = visible.reduce((sum, [, lng, rawCount]) => sum + lng * Math.round(rawCount * factor), 0) / total;
+          const visible = baseCells.filter(cell => Math.round(cell.count * factor) >= 3);
+          const total = visible.reduce((sum, cell) => sum + Math.round(cell.count * factor), 0);
+          const centreLat = visible.reduce((sum, cell) => sum + cell.lat * Math.round(cell.count * factor), 0) / total;
+          const centreLng = visible.reduce((sum, cell) => sum + cell.lng * Math.round(cell.count * factor), 0) / total;
           const scale = zoom <= 6 ? 1.8 : zoom === 7 ? 1.25 : .75;
           [
             { radius: 15000 * scale, colour: "#f2cf43", opacity: .18 },
@@ -123,12 +154,12 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
         }
 
         const radius = zoom < 11 ? 850 : 360;
-        baseCells.forEach(([lat, lng, rawCount, latestReport]) => {
+        baseCells.forEach(({ lat, lng, count: rawCount, latestReport, weather }) => {
           const count = Math.round(rawCount * factor);
           if (count < 3) return;
           L.circle([lat, lng], { radius: radius * 1.9, stroke: false, fillColor: "#f2cf43", fillOpacity: .13, interactive: false }).addTo(heatLayer);
           L.circle([lat, lng], { radius, stroke: false, fillColor: colourFor(count), fillOpacity: .34 })
-            .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 50 m cells</span>`, { sticky: true, className: "grid-tooltip" })
+            .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 50 m cells</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
             .addTo(heatLayer);
         });
       };
@@ -170,6 +201,8 @@ export default function Home() {
   const [timeRange, setTimeRange] = useState("24 hours");
   const [rateLimited, setRateLimited] = useState(false);
   const [postcode, setPostcode] = useState("");
+  const [postcodeCoords, setPostcodeCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [submissionError, setSubmissionError] = useState("");
   const [postcodeStatus, setPostcodeStatus] = useState<{ type: "idle" | "checking" | "valid" | "invalid"; message: string }>({ type: "idle", message: "" });
 
   useEffect(() => {
@@ -189,8 +222,10 @@ export default function Home() {
       const data = await response.json();
       const area = data.result.admin_district || data.result.region || data.result.country;
       setPostcode(data.result.postcode);
+      const coords = { latitude: data.result.latitude, longitude: data.result.longitude };
+      setPostcodeCoords(coords);
       setPostcodeStatus({ type: "valid", message: `Location found: ${area}. Your 50 m privacy cell is ready.` });
-      return true;
+      return coords;
     } catch {
       setPostcodeStatus({ type: "invalid", message: "We could not find that postcode. Check it and try again." });
       return false;
@@ -200,7 +235,24 @@ export default function Home() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (rateLimited) return;
-    if (postcodeStatus.type !== "valid" && !(await validatePostcode())) return;
+    let coords = postcodeCoords;
+    if (postcodeStatus.type !== "valid" || !coords) {
+      const validated = await validatePostcode();
+      if (!validated) return;
+      coords = validated;
+    }
+    const formData = new FormData(event.currentTarget);
+    setSubmissionError("");
+    try {
+      const proj4 = (await import("proj4")).default;
+      const britishNationalGrid = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.1502,0.247,0.8421,-20.4894 +units=m +no_defs";
+      const [gridEasting, gridNorthing] = proj4("EPSG:4326", britishNationalGrid, [coords.longitude, coords.latitude]);
+      const response = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, gridEasting, gridNorthing, odourType: formData.get("odourType"), intensity: Number(formData.get("intensity")), noticedAt: formData.get("noticedAt") }) });
+      if (!response.ok) throw new Error("save failed");
+    } catch {
+      setSubmissionError("We could not save the report or its weather snapshot. Please try again.");
+      return;
+    }
     const now = new Date();
     const midnight = new Date(now);
     midnight.setHours(24, 0, 0, 0);
@@ -305,12 +357,13 @@ export default function Home() {
         <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Public cells only appear after 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
         <form className="report-form" onSubmit={handleSubmit}>
           {submitted ? <div className="success"><span>✓</span><h3>Your report has been recorded</h3><p>Thank you. Reports help show the nature and scale of potential odour pollution. This device can submit another report after midnight.</p></div> : rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
-            <label>What did the odour smell like?<select required defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
-            <div className="form-row"><label>Odour intensity<select required defaultValue=""><option value="" disabled>Choose intensity</option><option>0 — No odour</option><option>1 — Very faint</option><option>2 — Faint</option><option>3 — Distinct</option><option>4 — Strong</option><option>5 — Very strong</option><option>6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
-            <div className="form-row"><label>When did you first notice it?<input required type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
-            <div className="form-row"><label>How long did it last?<select required defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><label>Weather conditions <span className="optional">Optional</span><input placeholder="e.g. dry, light wind" /></label></div>
+            <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
+            <div className="form-row"><label>Odour intensity<select required name="intensity" defaultValue=""><option value="" disabled>Choose intensity</option><option value="0">0 — No odour</option><option value="1">1 — Very faint</option><option value="2">2 — Faint</option><option value="3">3 — Distinct</option><option value="4">4 — Strong</option><option value="5">5 — Very strong</option><option value="6">6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeCoords(null); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
+            <div className="form-row"><label>When did you first notice it?<input required name="noticedAt" type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
+            <div className="form-row"><label>How long did it last?<select required defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><div className="automatic-weather"><b>Weather captured automatically</b><span>Temperature, humidity, pressure, wind speed and direction will be saved with this report.</span></div></div>
             <label>How did it affect you? <span className="optional">Optional</span><textarea rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
+            {submissionError && <span className="submission-error" role="alert">{submissionError}</span>}
             <small>A strictly necessary cookie records that this device has reported today. Postcodes.io validates the postcode; CivicAir converts it to a 50 m grid cell and does not retain the postcode in this prototype. Clearing cookies can bypass this limit, so launch protection will also require secure server-side controls.</small>
           </>}
         </form>
