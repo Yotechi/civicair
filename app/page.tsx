@@ -61,7 +61,14 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       const accuracyNotice = L.control({ position: "bottomright" });
       accuracyNotice.onAdd = () => {
         const element = L.DomUtil.create("div", "grid-accuracy-note");
-        const update = () => { element.textContent = map!.getZoom() < 13 ? "Zoom in to see the accurate 50 m grid" : "British National Grid · true 50 m squares"; };
+        const update = () => {
+          const zoom = map!.getZoom();
+          element.textContent = zoom < 9
+            ? "UK heat overview · zoom in for local detail"
+            : zoom < 13
+              ? "Local heat areas · zoom in for exact 50 m cells"
+              : "British National Grid · true 50 m squares";
+        };
         update();
         map!.on("zoomend", update);
         return element;
@@ -74,6 +81,8 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       ];
       const factor = timeRange === "30 days" ? 2.1 : timeRange === "7 days" ? 1.45 : 1;
       const colourFor = (count: number) => count >= 12 ? "#c9362f" : count >= 8 ? "#e56f32" : count >= 5 ? "#ed9b37" : "#d2bf3b";
+      const reportCellLayer = L.layerGroup();
+      const heatLayer = L.layerGroup().addTo(map);
       baseCells.forEach(([lat, lng, rawCount, latestReport]) => {
         const count = Math.round(rawCount * factor);
         if (count < 3) return;
@@ -84,8 +93,47 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
         L.polygon([toLatLng(easting, northing), toLatLng(easting + 50, northing), toLatLng(easting + 50, northing + 50), toLatLng(easting, northing + 50)], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
           .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>`, { sticky: true, className: "grid-tooltip" })
           .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
-          .addTo(map!);
+          .addTo(reportCellLayer);
       });
+
+      const drawReportDetail = () => {
+        const zoom = map!.getZoom();
+        heatLayer.clearLayers();
+        if (zoom >= 13) {
+          if (!map!.hasLayer(reportCellLayer)) reportCellLayer.addTo(map!);
+          return;
+        }
+        if (map!.hasLayer(reportCellLayer)) map!.removeLayer(reportCellLayer);
+
+        if (zoom < 9) {
+          const visible = baseCells.filter(([, , rawCount]) => Math.round(rawCount * factor) >= 3);
+          const total = visible.reduce((sum, [, , rawCount]) => sum + Math.round(rawCount * factor), 0);
+          const centreLat = visible.reduce((sum, [lat, , rawCount]) => sum + lat * Math.round(rawCount * factor), 0) / total;
+          const centreLng = visible.reduce((sum, [, lng, rawCount]) => sum + lng * Math.round(rawCount * factor), 0) / total;
+          const scale = zoom <= 6 ? 1.8 : zoom === 7 ? 1.25 : .75;
+          [
+            { radius: 15000 * scale, colour: "#f2cf43", opacity: .18 },
+            { radius: 8000 * scale, colour: "#ed8737", opacity: .25 },
+            { radius: 3300 * scale, colour: "#c9362f", opacity: .36 },
+          ].forEach(area => L.circle([centreLat, centreLng], { radius: area.radius, stroke: false, fillColor: area.colour, fillOpacity: area.opacity, interactive: false }).addTo(heatLayer));
+          L.circle([centreLat, centreLng], { radius: 3300 * scale, stroke: false, fillColor: "#c9362f", fillOpacity: 0 })
+            .bindTooltip(`<strong>${total} reports</strong><br><span>${timeRange} · zoom in for local detail</span>`, { sticky: true, className: "grid-tooltip" })
+            .addTo(heatLayer);
+          return;
+        }
+
+        const radius = zoom < 11 ? 850 : 360;
+        baseCells.forEach(([lat, lng, rawCount, latestReport]) => {
+          const count = Math.round(rawCount * factor);
+          if (count < 3) return;
+          L.circle([lat, lng], { radius: radius * 1.9, stroke: false, fillColor: "#f2cf43", fillOpacity: .13, interactive: false }).addTo(heatLayer);
+          L.circle([lat, lng], { radius, stroke: false, fillColor: colourFor(count), fillOpacity: .34 })
+            .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 50 m cells</span>`, { sticky: true, className: "grid-tooltip" })
+            .addTo(heatLayer);
+        });
+      };
+      drawReportDetail();
+      map.on("zoomend", drawReportDetail);
 
       const knownReportedSites = [
         { company: "Envar Composting Ltd", facility: "Envar Composting Facility", coords: [52.359501, -0.042339] as [number, number], nation: "England" },
@@ -205,7 +253,7 @@ export default function Home() {
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
             <OpenStreetReportMap timeRange={timeRange} />
-            <div className="map-key"><b>Reports per 50 m cell</b><div className="key-gradient" /><div className="key-labels"><span>3 reports</span><span>Most reports</span></div></div>
+            <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
             <div className="facility-key"><i /> Known reported commercial site</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
             <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
