@@ -53,21 +53,21 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
       drawVisibleGrid();
       map.on("moveend zoomend resize", drawVisibleGrid);
 
-      const baseCells = [
-        [16, 18, 8], [16, 19, 11], [17, 18, 15], [17, 19, 9], [18, 18, 6], [18, 19, 4],
-        [20, 21, 5], [20, 22, 3], [21, 21, 7], [21, 22, 4], [24, 25, 3], [29, 28, 2],
+      const baseCells: Array<[number, number, number, string]> = [
+        [16, 18, 8, "Today, 08:42"], [16, 19, 11, "Today, 09:06"], [17, 18, 15, "Today, 09:18"], [17, 19, 9, "Today, 08:57"], [18, 18, 6, "Today, 08:31"], [18, 19, 4, "Yesterday, 21:14"],
+        [20, 21, 5, "Today, 07:55"], [20, 22, 3, "Yesterday, 19:42"], [21, 21, 7, "Today, 08:12"], [21, 22, 4, "Yesterday, 22:03"], [24, 25, 3, "Yesterday, 18:36"], [29, 28, 2, "Monday, 16:30"],
       ];
       const factor = timeRange === "30 days" ? 2.1 : timeRange === "7 days" ? 1.45 : 1;
       const colourFor = (count: number) => count >= 12 ? "#c9362f" : count >= 8 ? "#e56f32" : count >= 5 ? "#ed9b37" : "#d2bf3b";
-      baseCells.forEach(([row, col, rawCount]) => {
+      baseCells.forEach(([row, col, rawCount, latestReport]) => {
         const count = Math.round(rawCount * factor);
         if (count < 3) return;
         const south = gridOrigin[0] + row * latStep;
         const west = gridOrigin[1] + col * lngStep;
         const colour = colourFor(count);
         L.rectangle([[south, west], [south + latStep, west + lngStep]], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
-          .bindTooltip(`${count} reports`, { sticky: true, className: "grid-tooltip" })
-          .bindPopup(`<strong>${count} odour reports</strong><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
+          .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>`, { sticky: true, className: "grid-tooltip" })
+          .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
           .addTo(map!);
       });
 
@@ -90,14 +90,38 @@ export default function Home() {
   const [submitted, setSubmitted] = useState(false);
   const [timeRange, setTimeRange] = useState("24 hours");
   const [rateLimited, setRateLimited] = useState(false);
+  const [postcode, setPostcode] = useState("");
+  const [postcodeStatus, setPostcodeStatus] = useState<{ type: "idle" | "checking" | "valid" | "invalid"; message: string }>({ type: "idle", message: "" });
 
   useEffect(() => {
     setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
   }, []);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function validatePostcode() {
+    const cleaned = postcode.trim().toUpperCase();
+    if (!/^[A-Z]{1,2}[0-9][0-9A-Z]?\s?[0-9][A-Z]{2}$/.test(cleaned)) {
+      setPostcodeStatus({ type: "invalid", message: "Enter a complete UK postcode, for example PE27 4TA." });
+      return false;
+    }
+    setPostcodeStatus({ type: "checking", message: "Checking postcode…" });
+    try {
+      const response = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(cleaned.replace(/\s/g, ""))}`);
+      if (!response.ok) throw new Error("not found");
+      const data = await response.json();
+      const area = data.result.admin_district || data.result.region || data.result.country;
+      setPostcode(data.result.postcode);
+      setPostcodeStatus({ type: "valid", message: `Location found: ${area}. Your 50 m privacy cell is ready.` });
+      return true;
+    } catch {
+      setPostcodeStatus({ type: "invalid", message: "We could not find that postcode. Check it and try again." });
+      return false;
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (rateLimited) return;
+    if (postcodeStatus.type !== "valid" && !(await validatePostcode())) return;
     const now = new Date();
     const midnight = new Date(now);
     midnight.setHours(24, 0, 0, 0);
@@ -202,12 +226,12 @@ export default function Home() {
         <form className="report-form" onSubmit={handleSubmit}>
           {submitted ? <div className="success"><span>✓</span><h3>Your report has been recorded</h3><p>Thank you. Reports help show the nature and scale of potential odour pollution. This device can submit another report after midnight.</p></div> : rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
             <label>What did the odour smell like?<select required defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
-            <div className="form-row"><label>Odour intensity<select required defaultValue=""><option value="" disabled>Choose intensity</option><option>0 — No odour</option><option>1 — Very faint</option><option>2 — Faint</option><option>3 — Distinct</option><option>4 — Strong</option><option>5 — Very strong</option><option>6 — Extremely strong</option></select></label><label>Full UK postcode<input required name="postcode" autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /></label></div>
+            <div className="form-row"><label>Odour intensity<select required defaultValue=""><option value="" disabled>Choose intensity</option><option>0 — No odour</option><option>1 — Very faint</option><option>2 — Faint</option><option>3 — Distinct</option><option>4 — Strong</option><option>5 — Very strong</option><option>6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
             <div className="form-row"><label>When did you first notice it?<input required type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
             <div className="form-row"><label>How long did it last?<select required defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><label>Weather conditions <span className="optional">Optional</span><input placeholder="e.g. dry, light wind" /></label></div>
             <label>How did it affect you? <span className="optional">Optional</span><textarea rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
-            <small>A strictly necessary cookie records that this device has reported today. The full postcode is converted to a 50 m grid cell and discarded. Clearing cookies can bypass this prototype limit; launch protection will also require secure server-side controls.</small>
+            <small>A strictly necessary cookie records that this device has reported today. Postcodes.io validates the postcode; CivicAir converts it to a 50 m grid cell and does not retain the postcode in this prototype. Clearing cookies can bypass this limit, so launch protection will also require secure server-side controls.</small>
           </>}
         </form>
       </section>
