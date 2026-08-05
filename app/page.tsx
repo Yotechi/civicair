@@ -21,6 +21,7 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
 
     async function startMap() {
       const L = await import("leaflet");
+      const proj4 = (await import("proj4")).default;
       if (!mapElement.current || cancelled) return;
       map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: false }).setView([54.45, -3.15], 6);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -28,44 +29,59 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
         maxZoom: 19,
       }).addTo(map);
 
-      const latStep = 50 / 111320;
-      const lngStep = 50 / (111320 * Math.cos(52.34 * Math.PI / 180));
-      const gridOrigin: [number, number] = [52.3234, -0.0498];
+      const britishNationalGrid = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.1502,0.247,0.8421,-20.4894 +units=m +no_defs";
+      const toGrid = (lat: number, lng: number) => proj4("EPSG:4326", britishNationalGrid, [lng, lat]);
+      const toLatLng = (easting: number, northing: number): [number, number] => {
+        const [lng, lat] = proj4(britishNationalGrid, "EPSG:4326", [easting, northing]);
+        return [lat, lng];
+      };
       const gridLayer = L.layerGroup().addTo(map);
       const drawVisibleGrid = () => {
         gridLayer.clearLayers();
+        if (map!.getZoom() < 13) return;
         const bounds = map!.getBounds().pad(.08);
-        const southRow = Math.floor((bounds.getSouth() - gridOrigin[0]) / latStep);
-        const northRow = Math.ceil((bounds.getNorth() - gridOrigin[0]) / latStep);
-        const westCol = Math.floor((bounds.getWest() - gridOrigin[1]) / lngStep);
-        const eastCol = Math.ceil((bounds.getEast() - gridOrigin[1]) / lngStep);
-        const lineCount = (northRow - southRow) + (eastCol - westCol);
-        const interval = Math.max(1, Math.ceil(lineCount / 260));
-        for (let row = southRow; row <= northRow; row += interval) {
-          const lat = gridOrigin[0] + row * latStep;
-          L.polyline([[lat, bounds.getWest()], [lat, bounds.getEast()]], { color: "#315c52", weight: .45, opacity: .26, interactive: false }).addTo(gridLayer);
+        const corners = [
+          toGrid(bounds.getSouth(), bounds.getWest()), toGrid(bounds.getSouth(), bounds.getEast()),
+          toGrid(bounds.getNorth(), bounds.getWest()), toGrid(bounds.getNorth(), bounds.getEast()),
+        ];
+        const minE = Math.floor(Math.min(...corners.map(point => point[0])) / 50) * 50;
+        const maxE = Math.ceil(Math.max(...corners.map(point => point[0])) / 50) * 50;
+        const minN = Math.floor(Math.min(...corners.map(point => point[1])) / 50) * 50;
+        const maxN = Math.ceil(Math.max(...corners.map(point => point[1])) / 50) * 50;
+        for (let northing = minN; northing <= maxN; northing += 50) {
+          L.polyline([toLatLng(minE, northing), toLatLng(maxE, northing)], { color: "#315c52", weight: .55, opacity: .3, interactive: false }).addTo(gridLayer);
         }
-        for (let col = westCol; col <= eastCol; col += interval) {
-          const lng = gridOrigin[1] + col * lngStep;
-          L.polyline([[bounds.getSouth(), lng], [bounds.getNorth(), lng]], { color: "#315c52", weight: .45, opacity: .26, interactive: false }).addTo(gridLayer);
+        for (let easting = minE; easting <= maxE; easting += 50) {
+          L.polyline([toLatLng(easting, minN), toLatLng(easting, maxN)], { color: "#315c52", weight: .55, opacity: .3, interactive: false }).addTo(gridLayer);
         }
       };
       drawVisibleGrid();
       map.on("moveend zoomend resize", drawVisibleGrid);
 
+      const accuracyNotice = L.control({ position: "bottomright" });
+      accuracyNotice.onAdd = () => {
+        const element = L.DomUtil.create("div", "grid-accuracy-note");
+        const update = () => { element.textContent = map!.getZoom() < 13 ? "Zoom in to see the accurate 50 m grid" : "British National Grid · true 50 m squares"; };
+        update();
+        map!.on("zoomend", update);
+        return element;
+      };
+      accuracyNotice.addTo(map);
+
       const baseCells: Array<[number, number, number, string]> = [
-        [16, 18, 8, "Today, 08:42"], [16, 19, 11, "Today, 09:06"], [17, 18, 15, "Today, 09:18"], [17, 19, 9, "Today, 08:57"], [18, 18, 6, "Today, 08:31"], [18, 19, 4, "Yesterday, 21:14"],
-        [20, 21, 5, "Today, 07:55"], [20, 22, 3, "Yesterday, 19:42"], [21, 21, 7, "Today, 08:12"], [21, 22, 4, "Yesterday, 22:03"], [24, 25, 3, "Yesterday, 18:36"], [29, 28, 2, "Monday, 16:30"],
+        [52.3302, -0.0318, 8, "Today, 08:42"], [52.3306, -0.0311, 11, "Today, 09:06"], [52.3310, -0.0320, 15, "Today, 09:18"], [52.3311, -0.0312, 9, "Today, 08:57"], [52.3315, -0.0320, 6, "Today, 08:31"], [52.3315, -0.0312, 4, "Yesterday, 21:14"],
+        [52.3324, -0.0297, 5, "Today, 07:55"], [52.3324, -0.0290, 3, "Yesterday, 19:42"], [52.3328, -0.0297, 7, "Today, 08:12"], [52.3328, -0.0290, 4, "Yesterday, 22:03"], [52.3341, -0.0270, 3, "Yesterday, 18:36"], [52.3363, -0.0248, 2, "Monday, 16:30"],
       ];
       const factor = timeRange === "30 days" ? 2.1 : timeRange === "7 days" ? 1.45 : 1;
       const colourFor = (count: number) => count >= 12 ? "#c9362f" : count >= 8 ? "#e56f32" : count >= 5 ? "#ed9b37" : "#d2bf3b";
-      baseCells.forEach(([row, col, rawCount, latestReport]) => {
+      baseCells.forEach(([lat, lng, rawCount, latestReport]) => {
         const count = Math.round(rawCount * factor);
         if (count < 3) return;
-        const south = gridOrigin[0] + row * latStep;
-        const west = gridOrigin[1] + col * lngStep;
+        const [rawEasting, rawNorthing] = toGrid(lat, lng);
+        const easting = Math.floor(rawEasting / 50) * 50;
+        const northing = Math.floor(rawNorthing / 50) * 50;
         const colour = colourFor(count);
-        L.rectangle([[south, west], [south + latStep, west + lngStep]], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
+        L.polygon([toLatLng(easting, northing), toLatLng(easting + 50, northing), toLatLng(easting + 50, northing + 50), toLatLng(easting, northing + 50)], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
           .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>`, { sticky: true, className: "grid-tooltip" })
           .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
           .addTo(map!);
