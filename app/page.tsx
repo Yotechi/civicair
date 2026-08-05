@@ -22,28 +22,47 @@ function OpenStreetReportMap({ timeRange }: { timeRange: string }) {
     async function startMap() {
       const L = await import("leaflet");
       if (!mapElement.current || cancelled) return;
-      map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: false }).setView([52.3306, -0.0315], 13);
+      map = L.map(mapElement.current, { zoomControl: true, scrollWheelZoom: false }).setView([52.347, -0.034], 13);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
       }).addTo(map);
 
-      const multiplier = timeRange === "30 days" ? 1.3 : timeRange === "7 days" ? 1.15 : 1;
-      const areas = [
-        { coords: [52.3306, -0.0315] as [number, number], reports: 12, colour: "#cf392f", radius: 610 },
-        { coords: [52.3388, -0.013] as [number, number], reports: 5, colour: "#ec8836", radius: 430 },
-        { coords: [52.3547, -0.0085] as [number, number], reports: 2, colour: "#d1bf36", radius: 300 },
-        { coords: [52.322, -0.018] as [number, number], reports: 0, colour: "#459d68", radius: 220 },
-      ];
+      const latStep = 50 / 111320;
+      const lngStep = 50 / (111320 * Math.cos(52.34 * Math.PI / 180));
+      const gridOrigin: [number, number] = [52.3234, -0.0498];
+      for (let row = 0; row <= 92; row++) {
+        const lat = gridOrigin[0] + row * latStep;
+        L.polyline([[lat, gridOrigin[1]], [lat, gridOrigin[1] + 55 * lngStep]], { color: "#315c52", weight: .45, opacity: .24, interactive: false }).addTo(map!);
+      }
+      for (let col = 0; col <= 55; col++) {
+        const lng = gridOrigin[1] + col * lngStep;
+        L.polyline([[gridOrigin[0], lng], [gridOrigin[0] + 92 * latStep, lng]], { color: "#315c52", weight: .45, opacity: .24, interactive: false }).addTo(map!);
+      }
 
-      areas.forEach(area => {
-        L.circle(area.coords, { radius: area.radius * multiplier, color: area.colour, weight: 0, fillColor: area.colour, fillOpacity: .18 }).addTo(map!);
-        L.circle(area.coords, { radius: area.radius * multiplier * .58, color: area.colour, weight: 0, fillColor: area.colour, fillOpacity: .35 }).addTo(map!);
-        L.circleMarker(area.coords, { radius: area.reports ? 20 : 15, color: "#fff", weight: 2, fillColor: area.colour, fillOpacity: 1 })
-          .bindTooltip(`${area.reports} ${area.reports === 1 ? "report" : "reports"}`, { permanent: true, direction: "center", className: "report-count" })
-          .bindPopup(`<strong>${area.reports} community reports</strong><br><span>Approximate area · ${timeRange}</span>`)
+      const baseCells = [
+        [16, 18, 8], [16, 19, 11], [17, 18, 15], [17, 19, 9], [18, 18, 6], [18, 19, 4],
+        [20, 21, 5], [20, 22, 3], [21, 21, 7], [21, 22, 4], [24, 25, 3], [29, 28, 2],
+      ];
+      const factor = timeRange === "30 days" ? 2.1 : timeRange === "7 days" ? 1.45 : 1;
+      const colourFor = (count: number) => count >= 12 ? "#c9362f" : count >= 8 ? "#e56f32" : count >= 5 ? "#ed9b37" : "#d2bf3b";
+      baseCells.forEach(([row, col, rawCount]) => {
+        const count = Math.round(rawCount * factor);
+        if (count < 3) return;
+        const south = gridOrigin[0] + row * latStep;
+        const west = gridOrigin[1] + col * lngStep;
+        const colour = colourFor(count);
+        L.rectangle([[south, west], [south + latStep, west + lngStep]], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
+          .bindTooltip(`${count} reports`, { sticky: true, className: "grid-tooltip" })
+          .bindPopup(`<strong>${count} odour reports</strong><br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
           .addTo(map!);
       });
+
+      const envar: [number, number] = [52.3634, -0.0405];
+      L.circleMarker(envar, { radius: 8, color: "#fff", weight: 2, fillColor: "#16312e", fillOpacity: 1 })
+        .bindTooltip("Envar composting facility", { permanent: true, direction: "right", className: "facility-label" })
+        .bindPopup("<strong>Envar composting facility</strong><br><span>Official location: The Heath, Woodhurst, PE28 3BS</span><br><small>Map position is approximate.</small>")
+        .addTo(map);
     }
 
     startMap();
@@ -80,13 +99,13 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="hero-copy">
           <span className="eyebrow"><span className="pulse" /> Live in Needingworth</span>
-          <h1>A clearer picture of our <em>local air.</em></h1>
-          <p>Share what you notice. CivicAir brings community observations together to reveal patterns and support constructive local action.</p>
+          <h1>Track odour across our <em>local area.</em></h1>
+          <p>Share when and where you notice compost-like odour. CivicAir brings community reports together around Needingworth and the Envar facility area to reveal patterns and support constructive action.</p>
           <div className="hero-actions">
             <a className="primary-button" href="#report">Report an issue <span>→</span></a>
             <a className="text-link" href="#activity">See local activity <span>↓</span></a>
           </div>
-          <div className="trust-row"><span>✓ No exact addresses stored</span><span>✓ Free and open source</span><span>✓ Independent and neutral</span></div>
+          <div className="trust-row"><span>✓ No exact addresses published</span><span>✓ 50 m privacy grid</span><span>✓ Independent and neutral</span></div>
         </div>
         <div className="air-visual" aria-label="Current local air report overview">
           <div className="mini-map-grid" />
@@ -100,13 +119,13 @@ export default function Home() {
 
       <section className="map-section" id="map">
         <div className="map-header">
-          <div><span className="kicker">Community report map</span><h2>What’s happening nearby</h2><p>Approximate areas only · individual addresses are never shown</p></div>
+          <div><span className="kicker">Community odour map</span><h2>Reports around the Envar area</h2><p>50 m grid cells · cells appear publicly after 3 independent reports · individual locations are never shown</p></div>
           <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
             <OpenStreetReportMap timeRange={timeRange} />
-            <div className="map-key"><b>Reports</b><div className="key-gradient" /><div className="key-labels"><span>Clear</span><span>More reports</span></div></div>
+            <div className="map-key"><b>Reports per 50 m cell</b><div className="key-gradient" /><div className="key-labels"><span>3 reports</span><span>Most reports</span></div></div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
             <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>
