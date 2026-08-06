@@ -7,6 +7,19 @@ const GRID_SIZE_METRES = 150;
 type WeatherSnapshot = { temperatureC: number | null; humidityPercent: number | null; pressureHpa: number | null; windSpeedMph: number | null; windDirectionDegrees: number | null; observedAt: string | null };
 type MapCell = { lat: number; lng: number; count: number; latestReport: string; weather: WeatherSnapshot };
 type SelectedWeather = { status: "idle" | "loading" | "ready" | "error"; lat?: number; lng?: number; temperatureC?: number; humidityPercent?: number; pressureHpa?: number; windSpeedMph?: number; windDirectionDegrees?: number; observedAt?: string };
+type ApiReport = {
+  gridEasting: number;
+  gridNorthing: number;
+  latitude: number;
+  longitude: number;
+  noticedAt: string;
+  temperatureC: number | null;
+  humidityPercent: number | null;
+  pressureHpa: number | null;
+  windSpeedMph: number | null;
+  windDirectionDegrees: number | null;
+  weatherObservedAt: string | null;
+};
 
 const compassDirection = (degrees: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(degrees / 22.5) % 16];
 const localDateTimeValue = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -93,8 +106,8 @@ function OpenStreetReportMap({ timeRange, reportVersion, onLocationSelect }: { t
       const cutoff = Date.now() - rangeMilliseconds;
       try {
         const liveResponse = await fetch("/api/reports");
-        const liveData = liveResponse.ok ? await liveResponse.json() : { reports: [] };
-        const grouped = new Map<string, any[]>();
+        const liveData = liveResponse.ok ? await liveResponse.json() as { reports?: ApiReport[] } : { reports: [] };
+        const grouped = new Map<string, ApiReport[]>();
         for (const report of liveData.reports ?? []) {
           const noticedTime = new Date(report.noticedAt).getTime();
           if (!Number.isFinite(noticedTime) || noticedTime < cutoff || noticedTime > Date.now() + 5 * 60 * 1000) continue;
@@ -220,9 +233,19 @@ export default function Home() {
   const [postcodeCoords, setPostcodeCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [submissionError, setSubmissionError] = useState("");
   const [postcodeStatus, setPostcodeStatus] = useState<{ type: "idle" | "checking" | "valid" | "invalid"; message: string }>({ type: "idle", message: "" });
+  const [reportDateLimits] = useState(() => {
+    const current = new Date();
+    return {
+      max: localDateTimeValue(current),
+      min: localDateTimeValue(new Date(current.getTime() - 30 * 24 * 60 * 60 * 1000)),
+    };
+  });
 
   useEffect(() => {
-    setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
+    const hasReportedToday = document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day="));
+    if (!hasReportedToday) return;
+    const update = window.setTimeout(() => setRateLimited(true), 0);
+    return () => window.clearTimeout(update);
   }, []);
 
   const loadMapWeather = useCallback(async (lat: number, lng: number) => {
@@ -353,7 +376,7 @@ export default function Home() {
             <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
             <label>Where do you think the odour may be coming from? <span className="optional">Optional</span><input name="suspectedSource" type="text" maxLength={160} placeholder="Site or company name, or the site postcode" /><span className="field-help">This is recorded as your observation, not a confirmed source. Please do not enter a private home address.</span></label>
             <div className="form-row"><label>Odour intensity<select required name="intensity" defaultValue=""><option value="" disabled>Choose intensity</option><option value="0">0 — No odour</option><option value="1">1 — Very faint</option><option value="2">2 — Faint</option><option value="3">3 — Distinct</option><option value="4">4 — Strong</option><option value="5">5 — Very strong</option><option value="6">6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeCoords(null); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
-            <div className="form-row"><label>When did you first notice it?<input required name="noticedAt" type="datetime-local" max={localDateTimeValue(new Date())} min={localDateTimeValue(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))} /></label><label>Is it still occurring?<select required name="stillOccurring" defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
+            <div className="form-row"><label>When did you first notice it?<input required name="noticedAt" type="datetime-local" max={reportDateLimits.max} min={reportDateLimits.min} /></label><label>Is it still occurring?<select required name="stillOccurring" defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
             <div className="form-row"><label>How long did it last?<select required name="duration" defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><div className="automatic-weather"><b>Weather matched automatically</b><span>Temperature, humidity, pressure, wind speed and direction are matched to the date and time you first noticed the odour—even for past reports.</span></div></div>
             <label>How did it affect you? <span className="optional">Optional</span><textarea name="impact" maxLength={500} rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Submit report <span>→</span></button>
@@ -363,7 +386,7 @@ export default function Home() {
         </form>
       </section>
 
-      <footer><a className="brand footer-brand" href="#map"><Mark /><span>CivicAir</span></a><p>Community environmental reporting.</p><div><a href="#privacy">Privacy</a><a href="#about">About</a><a href="#map">Back to map ↑</a></div></footer>
+      <footer><a className="brand footer-brand" href="#map"><Mark /><span>CivicAir</span></a><p>Created and maintained by Josh Oliver under Yotechi.</p><div><a href="mailto:support@yotechi.com">Contact</a><a href="#privacy">Privacy</a><a href="https://github.com/Yotechi/civicair" target="_blank" rel="noreferrer">GitHub</a><a href="#map">Back to map ↑</a></div></footer>
     </main>
   );
 }
