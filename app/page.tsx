@@ -257,34 +257,16 @@ export default function Home() {
   return (
     <main>
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="CivicAir home"><Mark /><span>CivicAir</span></a>
+        <a className="brand" href="#map" aria-label="CivicAir map"><Mark /><span>CivicAir</span></a>
         <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Open navigation">{menuOpen ? "Close" : "Menu"}</button>
         <nav className={menuOpen ? "open" : ""} aria-label="Main navigation">
           <a href="#map" onClick={() => setMenuOpen(false)}>Live map</a>
+          <a className="nav-report" href="#report" onClick={() => setMenuOpen(false)}>Report an issue</a>
           <a href="#activity" onClick={() => setMenuOpen(false)}>Local activity</a>
           <a href="#about" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#privacy" onClick={() => setMenuOpen(false)}>Privacy</a>
-          <a className="nav-report" href="#report" onClick={() => setMenuOpen(false)}>Report an issue</a>
         </nav>
       </header>
-
-      <section className="hero" id="top">
-        <div className="hero-copy">
-          <span className="eyebrow"><span className="pulse" /> Community reporting across the UK</span>
-          <h1>Help map odour across the <em>United Kingdom.</em></h1>
-          <p>Report an unpleasant smell from a waste facility, industrial site or farm. CivicAir records, collates and analyses community reports to help show the nature, scale and pattern of potential odour pollution.</p>
-          <div className="hero-actions">
-            <a className="primary-button" href="#report">Report an issue <span>→</span></a>
-            <a className="text-link" href="#activity">See local activity <span>↓</span></a>
-          </div>
-          <div className="trust-row"><span>✓ Full postcode converted, not retained</span><span>✓ 50 m privacy grid</span><span>⚙ Testing mode: repeat reports enabled</span></div>
-        </div>
-        <div className="air-visual" aria-label="Current local air report overview">
-          <div className="mini-map-grid" />
-          <div className="mini-place place-a">Holywell</div><div className="mini-place place-b">Needingworth</div>
-          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Live testing map</b><small>Test reports appear after their first successful submission</small></div></div>
-        </div>
-      </section>
 
       <section className="map-section" id="map">
         <div className="map-header">
@@ -341,7 +323,7 @@ export default function Home() {
         </form>
       </section>
 
-      <footer><a className="brand footer-brand" href="#top"><Mark /><span>CivicAir</span></a><p>Open-source community environmental reporting.</p><div><a href="#privacy">Privacy</a><a href="#about">About</a><a href="https://github.com" target="_blank" rel="noreferrer">GitHub</a><a href="#top">Back to top ↑</a></div></footer>
+      <footer><a className="brand footer-brand" href="#map"><Mark /><span>CivicAir</span></a><p>Open-source community environmental reporting.</p><div><a href="#privacy">Privacy</a><a href="#about">About</a><a href="https://github.com" target="_blank" rel="noreferrer">GitHub</a><a href="#map">Back to map ↑</a></div></footer>
     </main>
   );
 }
