@@ -162,7 +162,7 @@ function OpenStreetReportMap({ timeRange, reportVersion, onLocationSelect }: { t
       drawReportDetail();
       map.on("zoomend", drawReportDetail);
 
-      const commercialSites = [
+      const commercialSites: Array<{ company: string; facility: string; coords: [number, number]; nation: string; sourceUrl?: string }> = [
         { company: "Envar Composting Ltd", facility: "Envar Composting Facility", coords: [52.359501, -0.042339] as [number, number], nation: "England" },
         { company: "Transwaste Recycling & Aggregates Ltd", facility: "Jameson Road Landfill", coords: [53.906722, -3.020081] as [number, number], nation: "England" },
         { company: "SUEZ Recycling and Recovery UK", facility: "Whinney Hill Landfill", coords: [53.769082, -2.363712] as [number, number], nation: "England" },
@@ -175,11 +175,16 @@ function OpenStreetReportMap({ timeRange, reportVersion, onLocationSelect }: { t
         { company: "Walleys Quarry Ltd", facility: "Walleys Quarry Landfill", coords: [53.021416, -2.250797] as [number, number], nation: "England" },
         { company: "Alpha Resource Management Ltd", facility: "Mullaghglass Landfill", coords: [54.510831, -6.133492] as [number, number], nation: "Northern Ireland" },
         { company: "Tarbolton Landfill Ltd", facility: "Tarbolton Landfill", coords: [55.51292, -4.48648] as [number, number], nation: "Scotland" },
+        { company: "Hills Waste Solutions Ltd", facility: "Lower Compton Landfill", coords: [51.438036, -1.969055], nation: "England", sourceUrl: "https://www.gov.uk/government/news/environment-agency-to-host-community-drop-in-for-odour-in-calne" },
+        { company: "Biffa Waste Services Ltd", facility: "Poplars Landfill and Anaerobic Digestion Facility", coords: [52.6813, -2.00838], nation: "England", sourceUrl: "https://www.gov.uk/government/publications/biffa-waste-services-limited-poplars-anaerobic-digestion-plant-cannock-staffordshire/biffa-waste-services-limited-poplars-anaerobic-digestion-plant-cannock-staffordshire" },
+        { company: "Octagon Green Solutions Ltd / Recyclogical Ltd", facility: "Blaydon Quarry Landfill (closed to waste deposits in 2021)", coords: [54.9566, -1.74481], nation: "England", sourceUrl: "https://www.gov.uk/government/news/landfill-companies-that-caused-misery-for-residents-hit-with-fines" },
+        { company: "Mineral Processing Ltd", facility: "Ash Pits Quarry, South Elmsall", coords: [53.595697, -1.277905], nation: "England", sourceUrl: "https://www.gov.uk/government/news/site-checks-after-suspension-notice-served" },
+        { company: "Windmill Services Ltd", facility: "Simonswood Industrial Estate", coords: [53.499833, -2.862444], nation: "England", sourceUrl: "https://www.gov.uk/government/news/permit-revoked-and-two-waste-sites-shut-down-in-waste-crack-down" },
       ];
       const commercialMarkers = commercialSites.map(site =>
         L.circleMarker(site.coords, { radius: 3, color: "#fff", weight: 1, fillColor: "#111", fillOpacity: 1 })
           .bindTooltip(site.company, { direction: "top", className: "company-tooltip" })
-          .bindPopup(`<strong>${site.company}</strong><br><span>${site.facility} · ${site.nation}</span><br><small>Named in public regulator or government material concerning odour reports. This marker does not establish current non-compliance.</small>`)
+          .bindPopup(`<strong>${site.company}</strong><br><span>${site.facility} · ${site.nation}</span><br><small>Named in public regulator or government material concerning odour reports. This marker does not establish current non-compliance.</small>${site.sourceUrl ? `<br><a href="${site.sourceUrl}" target="_blank" rel="noreferrer">View official source ↗</a>` : ""}`)
           .addTo(map!)
       );
       const resizeCommercialMarkers = () => {
