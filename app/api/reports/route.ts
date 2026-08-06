@@ -38,8 +38,8 @@ export async function POST(request: Request) {
     const [report] = await getDb().insert(odourReports).values({
       latitude: payload.latitude!,
       longitude: payload.longitude!,
-      gridEasting: Math.floor(payload.gridEasting! / 50) * 50,
-      gridNorthing: Math.floor(payload.gridNorthing! / 50) * 50,
+      gridEasting: Math.floor(payload.gridEasting! / 150) * 150,
+      gridNorthing: Math.floor(payload.gridNorthing! / 150) * 150,
       odourType: payload.odourType.trim().slice(0, 120),
       intensity: Math.max(0, Math.min(6, Math.round(payload.intensity!))),
       noticedAt: payload.noticedAt,

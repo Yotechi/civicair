@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const TESTING_MODE = true;
+const GRID_SIZE_METRES = 150;
 
 type WeatherSnapshot = { temperatureC: number; humidityPercent: number; pressureHpa: number; windSpeedMph: number; windDirectionDegrees: number; observedAt: string };
 type MapCell = { lat: number; lng: number; count: number; latestReport: string; weather: WeatherSnapshot };
@@ -46,14 +47,14 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
           toGrid(bounds.getSouth(), bounds.getWest()), toGrid(bounds.getSouth(), bounds.getEast()),
           toGrid(bounds.getNorth(), bounds.getWest()), toGrid(bounds.getNorth(), bounds.getEast()),
         ];
-        const minE = Math.floor(Math.min(...corners.map(point => point[0])) / 50) * 50;
-        const maxE = Math.ceil(Math.max(...corners.map(point => point[0])) / 50) * 50;
-        const minN = Math.floor(Math.min(...corners.map(point => point[1])) / 50) * 50;
-        const maxN = Math.ceil(Math.max(...corners.map(point => point[1])) / 50) * 50;
-        for (let northing = minN; northing <= maxN; northing += 50) {
+        const minE = Math.floor(Math.min(...corners.map(point => point[0])) / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+        const maxE = Math.ceil(Math.max(...corners.map(point => point[0])) / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+        const minN = Math.floor(Math.min(...corners.map(point => point[1])) / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+        const maxN = Math.ceil(Math.max(...corners.map(point => point[1])) / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+        for (let northing = minN; northing <= maxN; northing += GRID_SIZE_METRES) {
           L.polyline([toLatLng(minE, northing), toLatLng(maxE, northing)], { color: "#315c52", weight: .55, opacity: .3, interactive: false }).addTo(gridLayer);
         }
-        for (let easting = minE; easting <= maxE; easting += 50) {
+        for (let easting = minE; easting <= maxE; easting += GRID_SIZE_METRES) {
           L.polyline([toLatLng(easting, minN), toLatLng(easting, maxN)], { color: "#315c52", weight: .55, opacity: .3, interactive: false }).addTo(gridLayer);
         }
       };
@@ -68,8 +69,8 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
           element.textContent = zoom < 9
             ? "UK heat overview · zoom in for local detail"
             : zoom < 13
-              ? "Local heat areas · zoom in for exact 50 m cells"
-              : "British National Grid · true 50 m squares";
+              ? "Local heat areas · zoom in for 150 m privacy cells"
+              : "British National Grid · 150 m privacy cells";
         };
         update();
         map!.on("zoomend", update);
@@ -84,7 +85,9 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
         const liveData = liveResponse.ok ? await liveResponse.json() : { reports: [] };
         const grouped = new Map<string, any[]>();
         for (const report of liveData.reports ?? []) {
-          const key = `${report.gridEasting}:${report.gridNorthing}`;
+          const groupedEasting = Math.floor(report.gridEasting / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+          const groupedNorthing = Math.floor(report.gridNorthing / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+          const key = `${groupedEasting}:${groupedNorthing}`;
           grouped.set(key, [...(grouped.get(key) ?? []), report]);
         }
         for (const group of grouped.values()) {
@@ -101,12 +104,12 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
         const count = Math.round(rawCount * factor);
         if (count < displayMinimum) return;
         const [rawEasting, rawNorthing] = toGrid(lat, lng);
-        const easting = Math.floor(rawEasting / 50) * 50;
-        const northing = Math.floor(rawNorthing / 50) * 50;
+        const easting = Math.floor(rawEasting / GRID_SIZE_METRES) * GRID_SIZE_METRES;
+        const northing = Math.floor(rawNorthing / GRID_SIZE_METRES) * GRID_SIZE_METRES;
         const colour = colourFor(count);
-        L.polygon([toLatLng(easting, northing), toLatLng(easting + 50, northing), toLatLng(easting + 50, northing + 50), toLatLng(easting, northing + 50)], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
+        L.polygon([toLatLng(easting, northing), toLatLng(easting + GRID_SIZE_METRES, northing), toLatLng(easting + GRID_SIZE_METRES, northing + GRID_SIZE_METRES), toLatLng(easting, northing + GRID_SIZE_METRES)], { color: "#fff", weight: 1, fillColor: colour, fillOpacity: .78 })
           .bindTooltip(`<strong>${count} reports</strong><br><span>Latest: ${latestReport}</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
-          .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span>${weatherMarkup(weather)}<br><span>50 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
+          .bindPopup(`<strong>${count} odour reports</strong><br><span>Latest report: ${latestReport}</span>${weatherMarkup(weather)}<br><span>150 m privacy grid · ${timeRange}</span><br><small>Community observations do not establish a source.</small>`)
           .addTo(reportCellLayer);
       });
 
@@ -143,7 +146,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
           if (count < displayMinimum) return;
           L.circle([lat, lng], { radius: radius * 1.9, stroke: false, fillColor: "#f2cf43", fillOpacity: .13, interactive: false }).addTo(heatLayer);
           L.circle([lat, lng], { radius, stroke: false, fillColor: colourFor(count), fillOpacity: .34 })
-            .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 50 m cells</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
+            .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 150 m privacy cells</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
             .addTo(heatLayer);
         });
       };
@@ -210,7 +213,7 @@ export default function Home() {
       setPostcode(data.result.postcode);
       const coords = { latitude: data.result.latitude, longitude: data.result.longitude };
       setPostcodeCoords(coords);
-      setPostcodeStatus({ type: "valid", message: `Location found: ${area}. Your 50 m privacy cell is ready.` });
+      setPostcodeStatus({ type: "valid", message: `Location found: ${area}. Your 150 m privacy cell is ready.` });
       return coords;
     } catch {
       setPostcodeStatus({ type: "invalid", message: "We could not find that postcode. Check it and try again." });
@@ -276,7 +279,7 @@ export default function Home() {
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
             <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} />
-            <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
+            <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 150 m privacy cells as you zoom</small></div>
             <div className="facility-key"><i /> Commercial site reference point</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
           </div>
@@ -307,7 +310,7 @@ export default function Home() {
       </section>
 
       <section className="report-section section" id="report">
-        <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Testing mode displays a cell after one report; launch mode will require 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
+        <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 150 m grid cell, then discard it. Testing mode displays a cell after one report; launch mode will require 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
         <form className="report-form" onSubmit={handleSubmit}>
           {submitted ? <div className="success"><span>✓</span><h3>Your test report has been recorded</h3><p>Its weather snapshot was stored with it. Testing mode currently allows repeat reports from this device.</p><button type="button" onClick={() => setSubmitted(false)}>Submit another test report →</button></div> : !TESTING_MODE && rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
             <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
@@ -317,7 +320,7 @@ export default function Home() {
             <label>How did it affect you? <span className="optional">Optional</span><textarea rows={3} placeholder="For example: closed windows, stopped using the garden, or left the area…" /></label>
             <button className="submit-button" type="submit">Continue to verify report <span>→</span></button>
             {submissionError && <span className="submission-error" role="alert">{submissionError}</span>}
-            <small>Testing mode is active, so repeat reports are temporarily allowed. Postcodes.io validates the postcode; CivicAir converts it to a 50 m grid cell and does not retain the postcode.</small>
+            <small>Testing mode is active, so repeat reports are temporarily allowed. Postcodes.io validates the postcode; CivicAir converts it to a 150 m privacy cell and does not retain the postcode.</small>
           </>}
         </form>
       </section>
