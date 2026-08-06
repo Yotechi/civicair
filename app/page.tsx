@@ -78,6 +78,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
       accuracyNotice.addTo(map);
 
       const baseCells: MapCell[] = [];
+      const displayMinimum = TESTING_MODE ? 1 : 3;
       try {
         const liveResponse = await fetch("/api/reports");
         const liveData = liveResponse.ok ? await liveResponse.json() : { reports: [] };
@@ -87,7 +88,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
           grouped.set(key, [...(grouped.get(key) ?? []), report]);
         }
         for (const group of grouped.values()) {
-          if (group.length < 3) continue;
+          if (group.length < displayMinimum) continue;
           const latest = group[0];
           baseCells.push({ lat: latest.latitude, lng: latest.longitude, count: group.length, latestReport: new Date(latest.createdAt).toLocaleString("en-GB"), weather: { temperatureC: latest.temperatureC, humidityPercent: latest.humidityPercent, pressureHpa: latest.pressureHpa, windSpeedMph: latest.windSpeedMph, windDirectionDegrees: latest.windDirectionDegrees, observedAt: new Date(latest.weatherObservedAt).toLocaleString("en-GB") } });
         }
@@ -98,7 +99,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
       const heatLayer = L.layerGroup().addTo(map);
       baseCells.forEach(({ lat, lng, count: rawCount, latestReport, weather }) => {
         const count = Math.round(rawCount * factor);
-        if (count < 3) return;
+        if (count < displayMinimum) return;
         const [rawEasting, rawNorthing] = toGrid(lat, lng);
         const easting = Math.floor(rawEasting / 50) * 50;
         const northing = Math.floor(rawNorthing / 50) * 50;
@@ -120,7 +121,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
         if (!baseCells.length) return;
 
         if (zoom < 9) {
-          const visible = baseCells.filter(cell => Math.round(cell.count * factor) >= 3);
+          const visible = baseCells.filter(cell => Math.round(cell.count * factor) >= displayMinimum);
           const total = visible.reduce((sum, cell) => sum + Math.round(cell.count * factor), 0);
           const centreLat = visible.reduce((sum, cell) => sum + cell.lat * Math.round(cell.count * factor), 0) / total;
           const centreLng = visible.reduce((sum, cell) => sum + cell.lng * Math.round(cell.count * factor), 0) / total;
@@ -139,7 +140,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
         const radius = zoom < 11 ? 850 : 360;
         baseCells.forEach(({ lat, lng, count: rawCount, latestReport, weather }) => {
           const count = Math.round(rawCount * factor);
-          if (count < 3) return;
+          if (count < displayMinimum) return;
           L.circle([lat, lng], { radius: radius * 1.9, stroke: false, fillColor: "#f2cf43", fillOpacity: .13, interactive: false }).addTo(heatLayer);
           L.circle([lat, lng], { radius, stroke: false, fillColor: colourFor(count), fillOpacity: .34 })
             .bindTooltip(`<strong>${count} reports nearby</strong><br><span>Latest: ${latestReport} · zoom in for 50 m cells</span>${weatherMarkup(weather)}`, { sticky: true, className: "grid-tooltip" })
@@ -148,6 +149,27 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
       };
       drawReportDetail();
       map.on("zoomend", drawReportDetail);
+
+      const commercialSites = [
+        { company: "Envar Composting Ltd", facility: "Envar Composting Facility", coords: [52.359501, -0.042339] as [number, number], nation: "England" },
+        { company: "Transwaste Recycling & Aggregates Ltd", facility: "Jameson Road Landfill", coords: [53.906722, -3.020081] as [number, number], nation: "England" },
+        { company: "SUEZ Recycling and Recovery UK", facility: "Whinney Hill Landfill", coords: [53.769082, -2.363712] as [number, number], nation: "England" },
+        { company: "Resources Management UK Ltd", facility: "Withyhedge Landfill", coords: [51.845689, -4.961986] as [number, number], nation: "Wales" },
+        { company: "Valencia Waste Management Ltd", facility: "Pilsworth South Landfill", coords: [53.579475, -2.265492] as [number, number], nation: "England" },
+        { company: "Biffa Waste Services Ltd", facility: "Roxby Landfill", coords: [53.639737, -0.616681] as [number, number], nation: "England" },
+        { company: "Acumen Waste Services Ltd", facility: "Escrick Waste Treatment Facility", coords: [53.854833, -1.051057] as [number, number], nation: "England" },
+        { company: "Dairy Crest Ltd", facility: "Davidstow Creamery", coords: [50.648612, -4.635385] as [number, number], nation: "England" },
+        { company: "Omega Proteins Ltd", facility: "Penrith Rendering Facility", coords: [54.659562, -2.77636] as [number, number], nation: "England" },
+        { company: "Walleys Quarry Ltd", facility: "Walleys Quarry Landfill", coords: [53.021416, -2.250797] as [number, number], nation: "England" },
+        { company: "Alpha Resource Management Ltd", facility: "Mullaghglass Landfill", coords: [54.510831, -6.133492] as [number, number], nation: "Northern Ireland" },
+        { company: "Tarbolton Landfill Ltd", facility: "Tarbolton Landfill", coords: [55.51292, -4.48648] as [number, number], nation: "Scotland" },
+      ];
+      commercialSites.forEach(site => {
+        L.circleMarker(site.coords, { radius: 6, color: "#fff", weight: 2, fillColor: "#111", fillOpacity: 1 })
+          .bindTooltip(site.company, { direction: "top", className: "company-tooltip" })
+          .bindPopup(`<strong>${site.company}</strong><br><span>${site.facility} · ${site.nation}</span><br><small>Named in public regulator or government material concerning odour reports. This marker does not establish current non-compliance.</small>`)
+          .addTo(map!);
+      });
 
     }
 
@@ -260,19 +282,20 @@ export default function Home() {
         <div className="air-visual" aria-label="Current local air report overview">
           <div className="mini-map-grid" />
           <div className="mini-place place-a">Holywell</div><div className="mini-place place-b">Needingworth</div>
-          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Clean testing map</b><small>Report cells will appear after three submissions in the same area</small></div></div>
+          <div className="visual-caption"><span className="mini-mark"><Mark /></span><div><b>Live testing map</b><small>Test reports appear after their first successful submission</small></div></div>
         </div>
       </section>
 
       <section className="map-section" id="map">
         <div className="map-header">
-          <div><span className="kicker">UK community odour map</span><h2>Live reported patterns</h2><p>The map is clear and ready for your test reports. A 50 m cell appears after three reports in the same area.</p></div>
+          <div><span className="kicker">UK community odour map</span><h2>Commercial sites and live reports</h2><p>Black dots identify commercial sites; coloured areas show submitted odour reports. During testing, a report appears immediately.</p></div>
           <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
             <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} />
             <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
+            <div className="facility-key"><i /> Commercial site reference point</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
             <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>
@@ -289,7 +312,7 @@ export default function Home() {
 
       <section className="activity section" id="activity">
         <div className="section-heading"><div><span className="kicker">What people are noticing</span><h2>Recent local activity</h2></div><a href="#report">Add your observation →</a></div>
-        <div className="activity-empty"><span>◌</span><h3>No demonstration reports</h3><p>New test reports will be stored with their weather snapshot. Map cells become public after three reports in the same 50 m area.</p><a href="#report">Submit a test report →</a></div>
+        <div className="activity-empty"><span>◌</span><h3>No demonstration reports</h3><p>New test reports are stored with their weather snapshot and appear on the map after the first successful submission during testing.</p><a href="#report">Submit a test report →</a></div>
         <p className="disclaimer">These are community observations, not verified measurements or evidence of a specific source.</p>
       </section>
 
@@ -303,7 +326,7 @@ export default function Home() {
       </section>
 
       <section className="report-section section" id="report">
-        <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Public cells only appear after 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
+        <div className="report-intro"><span className="kicker">Report it while it is happening</span><h2>Report an unpleasant smell</h2><p>Tell us where you noticed it, when it started, what it smelt like and how much it affected you. Prompt reports provide the best opportunity to compare patterns with weather and other factors.</p><div className="privacy-note" id="privacy"><span>⌾</span><div><b>Your postcode is not retained</b><p>We use the full postcode to find the correct 50 m grid cell, then discard it. Testing mode displays a cell after one report; launch mode will require 3 independent reports.</p></div></div><div className="ea-note"><b>Also report serious or ongoing incidents</b><p>CivicAir does not replace official reporting. In England, report pollution to the Environment Agency online or call its 24-hour incident hotline on 0800 80 70 60.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div></div>
         <form className="report-form" onSubmit={handleSubmit}>
           {submitted ? <div className="success"><span>✓</span><h3>Your test report has been recorded</h3><p>Its weather snapshot was stored with it. Testing mode currently allows repeat reports from this device.</p><button type="button" onClick={() => setSubmitted(false)}>Submit another test report →</button></div> : !TESTING_MODE && rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
             <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
