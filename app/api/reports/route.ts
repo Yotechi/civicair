@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../../db";
 import { odourReports } from "../../../db/schema";
 
@@ -12,9 +12,56 @@ type ReportInput = {
   noticedAt?: string;
 };
 
+type WeatherSnapshot = {
+  temperatureC: number;
+  humidityPercent: number;
+  pressureHpa: number;
+  windSpeedMph: number;
+  windDirectionDegrees: number;
+  observedAt: string;
+};
+
+async function getWeatherSnapshot(latitude: number, longitude: number, noticedAt: string): Promise<WeatherSnapshot | null> {
+  const noticed = new Date(noticedAt);
+  if (Number.isNaN(noticed.getTime()) || noticed.getTime() > Date.now() + 60 * 60 * 1000) return null;
+  const date = noticedAt.slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const host = date >= today
+    ? "https://api.open-meteo.com/v1/forecast"
+    : date >= "2022-01-01"
+      ? "https://historical-forecast-api.open-meteo.com/v1/forecast"
+      : "https://archive-api.open-meteo.com/v1/archive";
+  const params = new URLSearchParams({
+    latitude: String(latitude), longitude: String(longitude), start_date: date, end_date: date,
+    hourly: "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m",
+    wind_speed_unit: "mph", timezone: "Europe/London",
+  });
+  const response = await fetch(`${host}?${params}`);
+  if (!response.ok) return null;
+  const data = await response.json() as { hourly?: Record<string, Array<number | string | null>> };
+  const hourly = data.hourly;
+  const times = hourly?.time as string[] | undefined;
+  if (!hourly || !times?.length) return null;
+  const requestedHour = `${noticedAt.slice(0, 13)}:00`;
+  let index = times.indexOf(requestedHour);
+  if (index < 0) index = times.reduce((best, time, current) => Math.abs(new Date(time).getTime() - noticed.getTime()) < Math.abs(new Date(times[best]).getTime() - noticed.getTime()) ? current : best, 0);
+  const values = [hourly.temperature_2m?.[index], hourly.relative_humidity_2m?.[index], hourly.surface_pressure?.[index], hourly.wind_speed_10m?.[index], hourly.wind_direction_10m?.[index]];
+  if (values.some(value => typeof value !== "number")) return null;
+  return { temperatureC: values[0] as number, humidityPercent: values[1] as number, pressureHpa: values[2] as number, windSpeedMph: values[3] as number, windDirectionDegrees: values[4] as number, observedAt: times[index] };
+}
+
 export async function GET() {
   try {
-    const rows = await getDb().select().from(odourReports).orderBy(desc(odourReports.createdAt)).limit(500);
+    const db = getDb();
+    const rows = await db.select().from(odourReports).orderBy(desc(odourReports.createdAt)).limit(500);
+    for (const report of rows.filter(row => row.temperatureC == null).slice(0, 10)) {
+      try {
+        const snapshot = await getWeatherSnapshot(report.latitude, report.longitude, report.noticedAt);
+        if (!snapshot) continue;
+        await db.update(odourReports).set({ temperatureC: snapshot.temperatureC, humidityPercent: snapshot.humidityPercent, pressureHpa: snapshot.pressureHpa, windSpeedMph: snapshot.windSpeedMph, windDirectionDegrees: snapshot.windDirectionDegrees, weatherObservedAt: snapshot.observedAt }).where(eq(odourReports.id, report.id));
+        Object.assign(report, snapshot, { weatherObservedAt: snapshot.observedAt });
+      } catch { /* The report remains available even if historical weather cannot be backfilled. */ }
+    }
     return Response.json({ reports: rows });
   } catch {
     return Response.json({ reports: [] });
@@ -28,10 +75,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Missing or invalid report details." }, { status: 400 });
     }
 
-    let weather = null;
+    let weather: WeatherSnapshot | null = null;
     try {
-      const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${payload.latitude}&longitude=${payload.longitude}&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&timezone=UTC`);
-      weather = weatherResponse.ok ? (await weatherResponse.json()).current : null;
+      weather = await getWeatherSnapshot(payload.latitude!, payload.longitude!, payload.noticedAt);
     } catch {
       // A temporary weather-provider problem must not prevent the report itself being recorded.
     }
@@ -43,12 +89,12 @@ export async function POST(request: Request) {
       odourType: payload.odourType.trim().slice(0, 120),
       intensity: Math.max(0, Math.min(6, Math.round(payload.intensity!))),
       noticedAt: payload.noticedAt,
-      temperatureC: weather?.temperature_2m ?? null,
-      humidityPercent: weather?.relative_humidity_2m ?? null,
-      pressureHpa: weather?.surface_pressure ?? null,
-      windSpeedMph: weather?.wind_speed_10m ?? null,
-      windDirectionDegrees: weather?.wind_direction_10m ?? null,
-      weatherObservedAt: weather?.time ?? new Date().toISOString(),
+      temperatureC: weather?.temperatureC ?? null,
+      humidityPercent: weather?.humidityPercent ?? null,
+      pressureHpa: weather?.pressureHpa ?? null,
+      windSpeedMph: weather?.windSpeedMph ?? null,
+      windDirectionDegrees: weather?.windDirectionDegrees ?? null,
+      weatherObservedAt: weather?.observedAt ?? null,
     }).returning();
     return Response.json({ report }, { status: 201 });
   } catch (error) {
