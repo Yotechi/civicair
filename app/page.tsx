@@ -279,7 +279,6 @@ export default function Home() {
             <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 50 m cells as you zoom</small></div>
             <div className="facility-key"><i /> Commercial site reference point</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
-            <a className="google-link" href="https://www.openstreetmap.org/#map=13/52.3306/-0.0315" target="_blank" rel="noreferrer">View larger map ↗</a>
           </div>
           <aside className="weather-panel weather-empty" aria-label="Report weather snapshots"><span className="weather-empty-icon">◌</span><span className="kicker">Weather snapshots</span><h3>Waiting for reports</h3><p>Each submitted report automatically records temperature, humidity, pressure, wind speed and wind direction. Hover over a populated map cell to see the weather at the time of its latest report.</p><small>No sample weather is being shown.</small></aside>
         </div>
