@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const TESTING_MODE = true;
 const GRID_SIZE_METRES = 150;
 
 type WeatherSnapshot = { temperatureC: number | null; humidityPercent: number | null; pressureHpa: number | null; windSpeedMph: number | null; windDirectionDegrees: number | null; observedAt: string | null };
 type MapCell = { lat: number; lng: number; count: number; latestReport: string; weather: WeatherSnapshot };
+type SelectedWeather = { status: "idle" | "loading" | "ready" | "error"; lat?: number; lng?: number; temperatureC?: number; humidityPercent?: number; pressureHpa?: number; windSpeedMph?: number; windDirectionDegrees?: number; observedAt?: string };
 
 const compassDirection = (degrees: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(degrees / 22.5) % 16];
 const weatherMarkup = (weather: WeatherSnapshot) => weather.temperatureC == null || weather.humidityPercent == null || weather.pressureHpa == null || weather.windSpeedMph == null || weather.windDirectionDegrees == null
@@ -17,7 +18,7 @@ function Mark() {
   return <span className="mark" aria-hidden="true"><i /><i /><i /></span>;
 }
 
-function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; reportVersion: number }) {
+function OpenStreetReportMap({ timeRange, reportVersion, onLocationSelect }: { timeRange: string; reportVersion: number; onLocationSelect: (lat: number, lng: number) => void }) {
   const mapElement = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -33,6 +34,12 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
       }).addTo(map);
+      let selectionMarker: import("leaflet").CircleMarker | undefined;
+      map.on("click", event => {
+        if (selectionMarker) selectionMarker.setLatLng(event.latlng);
+        else selectionMarker = L.circleMarker(event.latlng, { radius: 7, color: "#fff", weight: 3, fillColor: "#2d6b58", fillOpacity: 1 }).addTo(map!);
+        onLocationSelect(event.latlng.lat, event.latlng.lng);
+      });
 
       const britishNationalGrid = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.1502,0.247,0.8421,-20.4894 +units=m +no_defs";
       const toGrid = (lat: number, lng: number) => proj4("EPSG:4326", britishNationalGrid, [lng, lat]);
@@ -180,7 +187,7 @@ function OpenStreetReportMap({ timeRange, reportVersion }: { timeRange: string; 
 
     startMap();
     return () => { cancelled = true; map?.remove(); };
-  }, [timeRange, reportVersion]);
+  }, [timeRange, reportVersion, onLocationSelect]);
 
   return <div className="openstreet-map" ref={mapElement} aria-label={`Interactive OpenStreetMap showing reports from the last ${timeRange}`} />;
 }
@@ -190,6 +197,7 @@ export default function Home() {
   const [submitted, setSubmitted] = useState(false);
   const [timeRange, setTimeRange] = useState("24 hours");
   const [reportVersion, setReportVersion] = useState(0);
+  const [selectedWeather, setSelectedWeather] = useState<SelectedWeather>({ status: "idle" });
   const [rateLimited, setRateLimited] = useState(false);
   const [postcode, setPostcode] = useState("");
   const [postcodeCoords, setPostcodeCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -198,6 +206,20 @@ export default function Home() {
 
   useEffect(() => {
     if (!TESTING_MODE) setRateLimited(document.cookie.split("; ").some(cookie => cookie.startsWith("civicair_report_day=")));
+  }, []);
+
+  const loadMapWeather = useCallback(async (lat: number, lng: number) => {
+    setSelectedWeather({ status: "loading", lat, lng });
+    try {
+      const params = new URLSearchParams({ latitude: lat.toFixed(5), longitude: lng.toFixed(5), current: "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m", wind_speed_unit: "mph", timezone: "auto" });
+      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+      if (!response.ok) throw new Error("weather unavailable");
+      const data = await response.json();
+      const current = data.current;
+      setSelectedWeather({ status: "ready", lat, lng, temperatureC: current.temperature_2m, humidityPercent: current.relative_humidity_2m, pressureHpa: current.surface_pressure, windSpeedMph: current.wind_speed_10m, windDirectionDegrees: current.wind_direction_10m, observedAt: current.time });
+    } catch {
+      setSelectedWeather({ status: "error", lat, lng });
+    }
   }, []);
 
   async function validatePostcode() {
@@ -280,12 +302,20 @@ export default function Home() {
         </div>
         <div className="map-layout">
           <div className={`community-map range-${timeRange.replace(" ", "-")}`} role="img" aria-label={`Heat map of community reports in the last ${timeRange}`}>
-            <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} />
+            <OpenStreetReportMap timeRange={timeRange} reportVersion={reportVersion} onLocationSelect={loadMapWeather} />
             <div className="map-key"><b>Report concentration</b><div className="key-gradient" /><div className="key-labels"><span>Fewer reports</span><span>More reports</span></div><small>Heat areas refine to 150 m privacy cells as you zoom</small></div>
             <div className="facility-key"><i /> Commercial site reference point</div>
             <div className="map-note">Showing verified and moderated reports · {timeRange}</div>
           </div>
-          <aside className="weather-panel weather-empty" aria-label="Report weather snapshots"><span className="weather-empty-icon">◌</span><span className="kicker">Weather snapshots</span><h3>Waiting for reports</h3><p>Each submitted report automatically records temperature, humidity, pressure, wind speed and wind direction. Hover over a populated map cell to see the weather at the time of its latest report.</p><small>No sample weather is being shown.</small></aside>
+          <aside className={`weather-panel ${selectedWeather.status === "ready" ? "weather-selected" : "weather-empty"}`} aria-label="Weather for selected map location">
+            {selectedWeather.status === "ready" ? <>
+              <div className="weather-title"><div><span className="live-dot" /> Selected location</div><small>{selectedWeather.lat?.toFixed(4)}, {selectedWeather.lng?.toFixed(4)}</small></div>
+              <div className="temperature"><span>{Math.round(selectedWeather.temperatureC!)}°</span><div><b>Current weather</b><small>Updated {selectedWeather.observedAt?.replace("T", " ")}</small></div></div>
+              <div className="wind-card"><div className="compass"><span className="north">N</span><i style={{ transform: `rotate(${selectedWeather.windDirectionDegrees! + 90}deg)` }}>➤</i></div><div><small>Wind direction</small><strong>{compassDirection(selectedWeather.windDirectionDegrees!)}</strong><span>{Math.round(selectedWeather.windSpeedMph!)} mph</span></div></div>
+              <div className="weather-grid"><div><span className="weather-symbol">◒</span><small>Humidity</small><strong>{Math.round(selectedWeather.humidityPercent!)}%</strong></div><div><span className="weather-symbol">◉</span><small>Air pressure</small><strong>{Math.round(selectedWeather.pressureHpa!).toLocaleString()} hPa</strong></div></div>
+              <div className="weather-context"><b>Weather at the selected point</b><p>Click another place on the map to update these conditions. Hovering a report cell still shows the historical weather saved with that report.</p></div>
+            </> : <><span className="weather-empty-icon">{selectedWeather.status === "loading" ? "↻" : selectedWeather.status === "error" ? "!" : "⌖"}</span><span className="kicker">Map weather</span><h3>{selectedWeather.status === "loading" ? "Loading weather…" : selectedWeather.status === "error" ? "Weather unavailable" : "Click anywhere on the map"}</h3><p>{selectedWeather.status === "error" ? "We could not load conditions for that point. Please click it again or choose another location." : "Select any point to see its current temperature, humidity, pressure, wind speed and wind direction."}</p></>}
+          </aside>
         </div>
       </section>
 
