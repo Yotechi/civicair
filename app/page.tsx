@@ -310,7 +310,7 @@ export default function Home() {
 
       <section className="map-section" id="map">
         <div className="map-header">
-          <div><span className="kicker">UK community odour map</span><h2>UK odour report map</h2><p>Black dots identify commercial sites; coloured areas show submitted odour reports. During testing, a report appears immediately.</p></div>
+          <div><h2>UK community odour map</h2><p>Black dots identify commercial sites; coloured areas show submitted odour reports. During testing, a report appears immediately.</p></div>
           <div className="range-picker" aria-label="Map time range">{["24 hours", "7 days", "30 days"].map(range => <button key={range} className={timeRange === range ? "active" : ""} onClick={() => setTimeRange(range)}>{range}</button>)}</div>
         </div>
         <div className="map-layout">
