@@ -8,6 +8,7 @@ type ReportInput = {
   gridEasting?: number;
   gridNorthing?: number;
   odourType?: string;
+  suspectedSource?: string;
   intensity?: number;
   noticedAt?: string;
 };
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
       gridEasting: Math.floor(payload.gridEasting! / 150) * 150,
       gridNorthing: Math.floor(payload.gridNorthing! / 150) * 150,
       odourType: payload.odourType.trim().slice(0, 120),
+      suspectedSource: payload.suspectedSource?.trim().slice(0, 160) || null,
       intensity: Math.max(0, Math.min(6, Math.round(payload.intensity!))),
       noticedAt: payload.noticedAt,
       temperatureC: weather?.temperatureC ?? null,

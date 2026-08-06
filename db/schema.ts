@@ -8,6 +8,7 @@ export const odourReports = sqliteTable("odour_reports", {
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),
   odourType: text("odour_type").notNull(),
+  suspectedSource: text("suspected_source"),
   intensity: integer("intensity").notNull(),
   noticedAt: text("noticed_at").notNull(),
   temperatureC: real("temperature_c"),

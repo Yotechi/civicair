@@ -176,12 +176,20 @@ function OpenStreetReportMap({ timeRange, reportVersion, onLocationSelect }: { t
         { company: "Alpha Resource Management Ltd", facility: "Mullaghglass Landfill", coords: [54.510831, -6.133492] as [number, number], nation: "Northern Ireland" },
         { company: "Tarbolton Landfill Ltd", facility: "Tarbolton Landfill", coords: [55.51292, -4.48648] as [number, number], nation: "Scotland" },
       ];
-      commercialSites.forEach(site => {
-        L.circleMarker(site.coords, { radius: 6, color: "#fff", weight: 2, fillColor: "#111", fillOpacity: 1 })
+      const commercialMarkers = commercialSites.map(site =>
+        L.circleMarker(site.coords, { radius: 3, color: "#fff", weight: 1, fillColor: "#111", fillOpacity: 1 })
           .bindTooltip(site.company, { direction: "top", className: "company-tooltip" })
           .bindPopup(`<strong>${site.company}</strong><br><span>${site.facility} · ${site.nation}</span><br><small>Named in public regulator or government material concerning odour reports. This marker does not establish current non-compliance.</small>`)
-          .addTo(map!);
-      });
+          .addTo(map!)
+      );
+      const resizeCommercialMarkers = () => {
+        const zoom = map!.getZoom();
+        const radius = zoom <= 6 ? 2.5 : zoom <= 8 ? 3.5 : zoom <= 11 ? 5 : 6;
+        const weight = zoom <= 8 ? 1 : 2;
+        commercialMarkers.forEach(marker => marker.setStyle({ radius, weight }));
+      };
+      resizeCommercialMarkers();
+      map.on("zoomend", resizeCommercialMarkers);
 
     }
 
@@ -260,7 +268,7 @@ export default function Home() {
       const proj4 = (await import("proj4")).default;
       const britishNationalGrid = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.1502,0.247,0.8421,-20.4894 +units=m +no_defs";
       const [gridEasting, gridNorthing] = proj4("EPSG:4326", britishNationalGrid, [coords.longitude, coords.latitude]);
-      const response = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, gridEasting, gridNorthing, odourType: formData.get("odourType"), intensity: Number(formData.get("intensity")), noticedAt: formData.get("noticedAt") }) });
+      const response = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, gridEasting, gridNorthing, odourType: formData.get("odourType"), suspectedSource: formData.get("suspectedSource"), intensity: Number(formData.get("intensity")), noticedAt: formData.get("noticedAt") }) });
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         throw new Error(result.error || "The report could not be saved.");
@@ -346,6 +354,7 @@ export default function Home() {
         <form className="report-form" onSubmit={handleSubmit}>
           {submitted ? <div className="success"><span>✓</span><h3>Your test report has been recorded</h3><p>Its weather snapshot was stored with it. Testing mode currently allows repeat reports from this device.</p><button type="button" onClick={() => setSubmitted(false)}>Submit another test report →</button></div> : !TESTING_MODE && rateLimited ? <div className="success limited"><span>⌛</span><h3>Today’s report is already recorded</h3><p>To reduce duplicate and spam reports, this device can submit one report per day. Please return after midnight. For an urgent pollution incident, use the official reporting link.</p><a href="https://www.gov.uk/report-smell" target="_blank" rel="noreferrer">Report to the Environment Agency ↗</a></div> : <>
             <label>What did the odour smell like?<select required name="odourType" defaultValue=""><option value="" disabled>Choose the closest description</option><option>Compost or rotting vegetation</option><option>Rubbish or landfill</option><option>Sewage</option><option>Chemical or solvent</option><option>Smoke or burning</option><option>Farm or manure</option><option>Other</option></select></label>
+            <label>Where do you think the odour may be coming from? <span className="optional">Optional</span><input name="suspectedSource" type="text" maxLength={160} placeholder="Site or company name, or the site postcode" /><span className="field-help">This is recorded as your observation, not a confirmed source. Please do not enter a private home address.</span></label>
             <div className="form-row"><label>Odour intensity<select required name="intensity" defaultValue=""><option value="" disabled>Choose intensity</option><option value="0">0 — No odour</option><option value="1">1 — Very faint</option><option value="2">2 — Faint</option><option value="3">3 — Distinct</option><option value="4">4 — Strong</option><option value="5">5 — Very strong</option><option value="6">6 — Extremely strong</option></select></label><label>Full UK postcode<div className="postcode-control"><input required name="postcode" value={postcode} onChange={event => { setPostcode(event.target.value.toUpperCase()); setPostcodeCoords(null); setPostcodeStatus({ type: "idle", message: "" }); }} onBlur={() => postcode && validatePostcode()} autoComplete="postal-code" inputMode="text" maxLength={8} pattern="[A-Za-z]{1,2}[0-9][0-9A-Za-z]?\s?[0-9][A-Za-z]{2}" title="Enter a full UK postcode, for example PE27 4TA" placeholder="e.g. PE27 4TA" /><button type="button" onClick={validatePostcode} disabled={postcodeStatus.type === "checking"}>Check</button></div>{postcodeStatus.message && <span className={`postcode-status ${postcodeStatus.type}`} role="status">{postcodeStatus.type === "valid" ? "✓ " : postcodeStatus.type === "invalid" ? "! " : ""}{postcodeStatus.message}</span>}</label></div>
             <div className="form-row"><label>When did you first notice it?<input required name="noticedAt" type="datetime-local" /></label><label>Is it still occurring?<select required defaultValue=""><option value="" disabled>Choose one</option><option>Yes, it is still occurring</option><option>No, it has stopped</option><option>It comes and goes</option></select></label></div>
             <div className="form-row"><label>How long did it last?<select required defaultValue=""><option value="" disabled>Choose duration</option><option>Less than 5 minutes</option><option>5 to 30 minutes</option><option>30 minutes to 2 hours</option><option>More than 2 hours</option><option>Still ongoing</option></select></label><div className="automatic-weather"><b>Weather matched automatically</b><span>Temperature, humidity, pressure, wind speed and direction are matched to the date and time you first noticed the odour—even for past reports.</span></div></div>
